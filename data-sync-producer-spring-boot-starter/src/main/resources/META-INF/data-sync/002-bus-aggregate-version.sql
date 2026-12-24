@@ -11,9 +11,7 @@ CREATE TABLE IF NOT EXISTS `bus_aggregate_version` (
   `version` bigint NOT NULL DEFAULT 0 COMMENT '当前版本；每次事务内变更 +1，严格单调',
 
   `is_deleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除',
-  `created_by` bigint DEFAULT NULL COMMENT '创建人（系统写入可为空）',
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `updated_by` bigint DEFAULT NULL COMMENT '更新人（系统写入可为空）',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
 
   PRIMARY KEY (`id`),

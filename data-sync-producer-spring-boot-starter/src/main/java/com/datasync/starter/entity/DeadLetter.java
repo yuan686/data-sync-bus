@@ -47,12 +47,8 @@ public class DeadLetter {
     private LocalDateTime replayedTime;
     @TableField("is_deleted")
     private Integer isDeleted;
-    @TableField("created_by")
-    private Long createdBy;
     @TableField("created_time")
     private LocalDateTime createdTime;
-    @TableField("updated_by")
-    private Long updatedBy;
     @TableField("updated_time")
     private LocalDateTime updatedTime;
 }

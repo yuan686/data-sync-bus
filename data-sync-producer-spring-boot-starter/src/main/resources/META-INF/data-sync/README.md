@@ -9,7 +9,7 @@
 | `bus_dead_letter` | `004-bus-dead-letter.sql` | 不可重试或重试超限事件，保留原 `event_id` |
 | `bus_republish_batch` | `005-bus-republish-batch.sql` | 分块回填批次与游标 |
 
-各表均含审计列 `created_by` / `created_time` / `updated_by` / `updated_time` 与逻辑删除列 `is_deleted`，字符集 `utf8mb4`。
+各表均含 `created_time` / `updated_time` 与逻辑删除列 `is_deleted`，字符集 `utf8mb4`。创建人、更新人由接入方业务表自行保存，总线表不记录。
 
 ## 新库执行顺序
 

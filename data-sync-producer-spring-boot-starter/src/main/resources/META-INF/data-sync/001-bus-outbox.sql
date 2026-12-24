@@ -31,9 +31,7 @@ CREATE TABLE IF NOT EXISTS `bus_outbox` (
   `last_error` varchar(512) DEFAULT NULL COMMENT '最近失败原因摘要',
 
   `is_deleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除；窗口外物理清理需 D-10 授权',
-  `created_by` bigint DEFAULT NULL COMMENT '创建人（系统写入可为空）',
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间；outbox lag = NOW(3) - MIN(created_time)',
-  `updated_by` bigint DEFAULT NULL COMMENT '更新人（系统写入可为空）',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
 
   PRIMARY KEY (`id`),

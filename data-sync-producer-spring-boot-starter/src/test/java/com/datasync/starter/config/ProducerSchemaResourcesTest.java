@@ -22,6 +22,13 @@ class ProducerSchemaResourcesTest {
         assertTrue(outbox.contains("CREATE TABLE"));
         assertTrue(outbox.contains("idx_aggregate_open"));
         assertFalse(outbox.contains("ALTER TABLE"));
+        for (String name : new String[]{"002-bus-aggregate-version.sql", "001-bus-outbox.sql",
+                "004-bus-dead-letter.sql", "005-bus-republish-batch.sql"}) {
+            String sql = new ClassPathResource("META-INF/data-sync/" + name)
+                    .getContentAsString(StandardCharsets.UTF_8);
+            assertFalse(sql.contains("created_by"), name);
+            assertFalse(sql.contains("updated_by"), name);
+        }
         String definition = ProducerSchemaInitializer.definition(outbox, "bus_outbox", "001-bus-outbox.sql");
         assertTrue(definition.contains("idx_aggregate_open"));
     }

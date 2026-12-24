@@ -31,7 +31,7 @@ final class BusRedissonClients {
         }
         RedissonClient client = Redisson.create(config);
         try {
-            client.getBucket("qj:bus:startup").isExists();
+            client.getBucket("bus:startup").isExists();
             return client;
         } catch (RuntimeException e) {
             client.shutdown();

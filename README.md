@@ -359,7 +359,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus_dead_letter` | `004-bus-dead-letter.sql` | 不可重试或重试超限事件，保留原 `event_id` |
 | `bus_republish_batch` | `005-bus-republish-batch.sql` | 分块回填批次与游标 |
 
-**新库执行顺序**：`002` → `001` → `004` → `005`（版本表被 outbox 写入依赖）。各表均含审计列与 `is_deleted`，字符集 `utf8mb4`。
+**新库执行顺序**：`002` → `001` → `004` → `005`（版本表被 outbox 写入依赖）。各表均含 `created_time` / `updated_time` 与 `is_deleted`，字符集 `utf8mb4`。创建人、更新人由接入方业务表自行保存。
 
 默认 `bus.schema-update=false`：启动不执行 DDL，需接入方按顺序手工执行脚本（可从 starter jar 内 `META-INF/data-sync/` 取出）。设为 `true` 时启动仅自动创建缺失的表（已有表跳过，不补列不补索引），需要 `DataSource` 与默认库（JDBC URL 指定库名）及 DDL 权限。`bus.outbox.enabled=true` 与 `bus.enabled=true` 两种模式下 `bus.schema-update` 都生效。starter 自动注册自身 Mapper 接口并加载同包同名 XML，无需额外 `@MapperScan`。
 
@@ -371,11 +371,11 @@ boolean ok = deadLetterService.replay(letter.getId());
 2. 事务 `beforeCommit`：按主键升序向 `bus_aggregate_version` 占位并 `FOR UPDATE` 锁行（不存在先插入），再统一 `version + 1` 取回新版本。
 3. PAYLOAD 锁版本后再读最终快照（`loadSnapshot` / `loader` / 显式快照）；ID 模式跳过读快照，只保留聚合主键。
 4. 生成雪花 `event_id`（同时是 outbox `id`），计算分片 `shard = Math.floorMod(aggregateId, shardCount)`，写入 `bus_outbox`（`status=0 PENDING`，`schema_version=2` 或 ID 模式 `3`，`trace_id` 取事务线程 MDC 的 `traceId`，`producer` 取配置或 `spring.application.name`）。ID 模式的 outbox `schema_version=3` 只标记待回查；投递到 Kafka 的信封仍是 `schemaVersion=2` 完整快照。
-5. 事务 `afterCommit`：进程内信号 + Redisson 频道广播 `qj:bus:outbox:{domain}` 唤醒本域 relay；广播失败仅告警，兜底靠轮询扫描。事务回滚不通知。
+5. 事务 `afterCommit`：进程内信号 + Redisson 频道广播 `bus:outbox:{domain}` 唤醒本域 relay；广播失败仅告警，兜底靠轮询扫描。事务回滚不通知。
 
 ### 8.2 relay 投递
 
-- 每个分片一个线程（默认 8 分片），先用 Redisson 分片锁 `qj:bus:relay:{domain}:{shard}` 竞争归属（看门狗自动续期），再领取。
+- 每个分片一个线程（默认 8 分片），先用 Redisson 分片锁 `bus:relay:{domain}:{shard}` 竞争归属（看门狗自动续期），再领取。
 - 领取条件：`domain=? AND shard=? AND status IN (0,5) AND is_deleted=0 AND next_attempt_at<=NOW(3)`，按 `aggregate_id, aggregate_version, id` 排序，`LIMIT batch-size FOR UPDATE SKIP LOCKED`，并置 `INFLIGHT(4)` + `claim_token` + `lease_until`。
 - ID 模式领取后、发送前，relay 按主键批量调用该域 `DataDomain.loadSnapshot`，把完整快照填进待发送消息。`DELETE` 不回查。回查失败或缺行按可重试失败处理，不会把空 payload 投到 Kafka。
 - 同一聚合只允许更小未完成版本先发，保证同聚合严格按版本顺序；毒消息通过 `next_attempt_at` 隔离，不阻塞队头。
@@ -435,7 +435,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.publisher.stats-interval-ms` | `10000` | 预留（当前未生效） |
 | `bus.publisher.alert-retry-count` | `5` | 待发送重试次数告警阈值 |
 | `bus.publisher.alert-pending-seconds` | `10` | outbox lag 告警阈值（秒） |
-| `bus.publisher.notify-topic` | `qj:bus:outbox:{domain}` | Redisson 广播唤醒频道 |
+| `bus.publisher.notify-topic` | `bus:outbox:{domain}` | Redisson 广播唤醒频道 |
 | `bus.publisher.worker-id` | 随机 | 雪花机器号 0~2047；多实例建议显式唯一 |
 | `bus.republish.enabled` | `false` | 是否按 cron 自动创建定期回填批次 |
 | `bus.republish.cron` | `0 0 1 * * ?` | 定期建批 cron（时区取 `zone`） |
@@ -449,7 +449,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.republish.backpressure` | `5000` | REPUBLISH 未投递行达到该值暂停回填 |
 | `bus.republish.max-fail-count` | `3` | 批次连续失败上限，达到置 FAILED |
 | `bus.republish.run-budget-ms` | `60000` | 单次 tick 执行时间预算 |
-| `bus.republish.lock-key` | `qj:bus:republish:{domain}` | 回填执行锁键 |
+| `bus.republish.lock-key` | `bus:republish:{domain}` | 回填执行锁键 |
 | `bus.cleanup.enabled` | `true` | 是否执行清理 |
 | `bus.cleanup.cron` | `0 30 3 * * ?` | 清理 cron（时区取 `bus.republish.zone`） |
 | `bus.cleanup.retain-days` | `7` | outbox 已处理行保留天数 |
@@ -457,7 +457,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.cleanup.batch-size` | `5000` | 每批清理行数 |
 | `bus.cleanup.batch-retain-days` | `180` | `DONE` 批次保留天数 |
 | `bus.cleanup.physical-purge-enabled` | `false` | 预留的物理清理开关（当前未实现） |
-| `bus.cleanup.lock-key` | `qj:bus:cleanup:{domain}` | 清理锁键 |
+| `bus.cleanup.lock-key` | `bus:cleanup:{domain}` | 清理锁键 |
 
 启动校验会在启动阶段直接失败并给出明确原因，例如缺少 `bus.domain(s)`、domain/domains 同时配置、`lease-ms` 小于 `delivery.timeout.ms + 5000`、续租区间非法、`batch-size`/`page-size`/退避参数越界等。
 
@@ -646,9 +646,7 @@ CREATE TABLE IF NOT EXISTS `mirror_example_product` (
   `occurred_at` datetime(3) DEFAULT NULL COMMENT '事件时间',
   `aggregate_version` bigint DEFAULT NULL COMMENT '聚合版本',
   `synced_time` datetime(3) DEFAULT NULL COMMENT '同步时间',
-  `created_by` bigint DEFAULT NULL COMMENT '创建人',
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `updated_by` bigint DEFAULT NULL COMMENT '更新人',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (`product_id`),
   KEY `idx_tenant` (`tenant_id`, `is_deleted`)
@@ -666,7 +664,7 @@ CREATE TABLE IF NOT EXISTS `mirror_example_product` (
 | `occurred_at` | 事件时间，取信封 `occurredAt` |
 | `aggregate_version` | 版本条件列，幂等写入依赖它 |
 | `synced_time` | 本地写入时间 `NOW(3)`，启动/消费端指标使用 |
-| 审计列 | 模板示例包含 `created_by/created_time/updated_by/updated_time`，starter 不写业务审计值，按表默认值填充 |
+| 时间列 | 模板示例包含 `created_time/updated_time`，由库默认值填充。创建人、更新人若要镜像，作为业务列自行声明并由快照同步 |
 
 ## 4. 配置
 
@@ -960,10 +958,10 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 
 | 键/频道 | 用途 |
 |---|---|
-| `qj:bus:outbox:{domain}` | 事务提交后唤醒 relay 的广播频道 |
-| `qj:bus:relay:{domain}:{shard}` | 分片归属锁（Redisson 看门狗续期） |
-| `qj:bus:republish:{domain}` / `:create` | 回填执行锁 / 定期建批锁 |
-| `qj:bus:cleanup:{domain}` | 清理锁 |
+| `bus:outbox:{domain}` | 事务提交后唤醒 relay 的广播频道 |
+| `bus:relay:{domain}:{shard}` | 分片归属锁（Redisson 看门狗续期） |
+| `bus:republish:{domain}` / `:create` | 回填执行锁 / 定期建批锁 |
+| `bus:cleanup:{domain}` | 清理锁 |
 
 所有键都以 `domain` 分段；多实例部署时同一域的 relay 由分片锁天然互斥，不需要额外选主。Redis 不可用会影响开启 relay 的启动（自动创建客户端时启动探测失败直接报错）与生产端运行。
 

@@ -56,20 +56,20 @@ public class SyncProperties {
 
     public String notifyChannel(String domain) {
         return StringUtils.hasText(publisher.getNotifyTopic())
-                ? publisher.getNotifyTopic() : "qj:bus:outbox:" + domain;
+                ? publisher.getNotifyTopic() : "bus:outbox:" + domain;
     }
 
     public String republishLock(String domain) {
-        return StringUtils.hasText(republish.getLockKey()) ? republish.getLockKey() : "qj:bus:republish:" + domain;
+        return StringUtils.hasText(republish.getLockKey()) ? republish.getLockKey() : "bus:republish:" + domain;
     }
 
     public String cleanupLock(String domain) {
-        return StringUtils.hasText(cleanup.getLockKey()) ? cleanup.getLockKey() : "qj:bus:cleanup:" + domain;
+        return StringUtils.hasText(cleanup.getLockKey()) ? cleanup.getLockKey() : "bus:cleanup:" + domain;
     }
 
     /** 分片锁键，冒号分段（PERF-105）。 */
     public String shardLock(String domain, int shard) {
-        return "qj:bus:relay:" + domain + ":" + shard;
+        return "bus:relay:" + domain + ":" + shard;
     }
 
     public List<String> configuredDomains() {

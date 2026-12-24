@@ -1,6 +1,6 @@
 -- ============================================================================
 -- bus_republish_batch：分块增量回填批次、watermark 游标与进度
--- 旧表 bus_republish_batch 需重建：新增 snapshot_id / watermark_start / 审计字段 / 逻辑删
+-- 旧表 bus_republish_batch 需重建：新增 snapshot_id / watermark_start / 时间列 / 逻辑删
 -- status 由 VARCHAR 改 TINYINT（TBL-005 推荐），映射：0=WAITING 1=RUNNING 2=PAUSED 3=DONE 4=FAILED
 -- 回滚（需 D-10 授权）：DROP TABLE `bus_republish_batch`;
 -- ============================================================================
@@ -28,9 +28,7 @@ CREATE TABLE IF NOT EXISTS `bus_republish_batch` (
   `finished_time` datetime(3) DEFAULT NULL COMMENT '完成时间',
 
   `is_deleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除；窗口外物理清理需 D-10 授权',
-  `created_by` bigint DEFAULT NULL COMMENT '创建人（接入服务传入）',
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '建批时间',
-  `updated_by` bigint DEFAULT NULL COMMENT '更新人（系统写入可为空）',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
 
   PRIMARY KEY (`id`),
