@@ -1,0 +1,17 @@
+package com.datasync.common;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class DomainKeyTest {
+
+    @Test
+    void rejectsNamesThatDoNotFitTopicOrColumn() {
+        assertEquals("asset-category", DomainKey.of("asset-category", String.class).name());
+        assertThrows(IllegalArgumentException.class, () -> DomainKey.of(null, String.class));
+        assertThrows(IllegalArgumentException.class, () -> DomainKey.of("资产", String.class));
+        assertThrows(IllegalArgumentException.class, () -> DomainKey.of("a".repeat(33), String.class));
+    }
+}

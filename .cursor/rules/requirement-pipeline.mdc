@@ -1,0 +1,15 @@
+---
+description: 用户明确要启动或继续多角色流水线时读取。当前对话当 pm。触发条件以 profile-bootstrap 为准；按意图组队或未说明启动时不读本规则。
+alwaysApply: false
+---
+
+# 需求协作入口
+
+触发条件见 [profile-bootstrap](profile-bootstrap.mdc)。启动或继续流水线时读：
+
+- [通用流程协议](../../.codebuddy/spec-engineering/pipeline/protocol.md)：查节点、门禁及扩展点。
+- [协作运行技能](../../.codebuddy/skills/requirement-pipeline/SKILL.md)：查角色如何协作及怎样推进当前阶段。
+
+Cursor 只使用当前宿主实际提供的工具。CodeBuddy 角色声明中的工具名、模型名和技能白名单不代表 Cursor 已配置这些能力；未配置的能力不得模拟或编造执行结果。
+
+本规则只做索引，不另设前置条件，也不把 OpenSpec 写成必经步骤。

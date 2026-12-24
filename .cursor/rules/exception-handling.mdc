@@ -1,0 +1,11 @@
+---
+description: 改变错误传播、依赖故障处理、降级、超时或重试时使用。
+alwaysApply: false
+---
+
+# 失败处理
+
+- 依赖失败、超时和空结果必须区分，不能把失败改写成成功或空集合。
+- 详细条文（`EXC-001`~`EXC-003`）见 [后端 09-服务调用与容错](../../.codebuddy/rules/stacks/spring-cloud/09-服务调用与容错.md)。编号规约只读与本次改动直接相关的那一份：改对外错误语义时读 [接口契约](../../.codebuddy/rules/stacks/generic/api-contract.md)；改写入重试或事务内恢复时读 [05-事务与一致性](../../.codebuddy/rules/stacks/spring-cloud/05-事务与一致性.md)；故障记录会带上凭据或个人信息时读 [数据安全](../../.codebuddy/rules/stacks/generic/data-security.md)。
+
+用实际返回验证调用方看到的结果，见[异常处理技能](../skills/exception-handling/SKILL.md)。

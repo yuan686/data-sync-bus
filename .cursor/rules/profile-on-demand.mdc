@@ -1,0 +1,27 @@
+---
+description: 改代码、写需求、规格、页面文案或 UI 设计时按改动内容选用专题：改实现、公开接口、查询或迁移、输入校验、失败处理、审查、功能与页面语义，以及按栈（spring-cloud / vue-vite）加载详细规约。
+alwaysApply: false
+---
+
+# 按任务选用专题
+
+只选与本次改动有关的专题，不按清单依次执行。
+
+- 要改实现、查已有入口或准备加跨模块依赖时读[编码约定](../skills/coding-standards/SKILL.md)。问答、只读审查、不改行为的文案不读。明确采用领域建模时才看[领域驱动设计](../skills/domain-driven-design/SKILL.md)。
+- 写需求、规格、页面文案或 UI 设计时读[功能与页面语义](../../.codebuddy/rules/stacks/generic/product-ui-semantics.md)（`QUA-205`、`QUA-206`）。需求与设计产物的写法见 `.codebuddy/skills/requirement-artifact/SKILL.md`、`.codebuddy/skills/design-artifact/SKILL.md`。
+- 新增工程、模块或目录，或设计文件夹名称：[工作区与目录](../../.codebuddy/rules/stacks/generic/workspace-layout.md)，再读项目规则。
+- 公开接口或跨服务调用：[服务边界](backend.mdc)。
+- 查询、模糊匹配、`IN`、子查询或迁移：[存储访问](database-access.mdc)。接收或解析输入：[输入校验](request-validation.mdc)。
+- 改变失败、降级或重试：[异常处理](exception-handling.mdc)。需要检查改动风险或用户要求审查：[代码审查](code-change-review.mdc)。
+
+## 按栈读编号规约
+
+先读栈入口，再进具体文件。入口里有任务到文件的路由和强制红线摘要。
+
+| 技术栈 | 入口 |
+|--------|------|
+| 后端 spring-cloud | [index](../../.codebuddy/rules/stacks/spring-cloud/index.md) |
+| 前端 vue-vite | [index](../../.codebuddy/rules/stacks/vue-vite/index.md) |
+| 跨栈共识 | [接口契约](../../.codebuddy/rules/stacks/generic/api-contract.md)、[数据安全](../../.codebuddy/rules/stacks/generic/data-security.md)、[共享入口与开发纪律](../../.codebuddy/rules/stacks/generic/code-discipline.md)、[工作区与目录](../../.codebuddy/rules/stacks/generic/workspace-layout.md)、[功能与页面语义](../../.codebuddy/rules/stacks/generic/product-ui-semantics.md) |
+
+完整路由表见 [profile-on-demand](../../.codebuddy/rules/profile-on-demand.md)。项目自加的规则在 `.codebuddy/rules/project/`，读完通用条文后再读，以项目规则为准（强制级除外）。

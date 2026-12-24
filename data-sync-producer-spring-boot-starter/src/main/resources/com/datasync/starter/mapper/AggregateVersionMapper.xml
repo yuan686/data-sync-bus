@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.datasync.starter.mapper.AggregateVersionMapper">
+
+    <insert id="upsert">
+        INSERT INTO bus_aggregate_version (id, domain, aggregate_id, version)
+        VALUES (#{id}, #{domain}, #{aggregateId}, 1)
+        ON DUPLICATE KEY UPDATE version = version + 1
+    </insert>
+
+    <select id="currentVersion" resultType="java.lang.Long">
+        SELECT version FROM bus_aggregate_version
+        WHERE domain = #{domain} AND aggregate_id = #{aggregateId}
+        FOR UPDATE
+    </select>
+
+    <insert id="batchUpsert">
+        INSERT INTO bus_aggregate_version (id, domain, aggregate_id, version)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.id}, #{domain}, #{row.aggregateId}, 1)
+        </foreach>
+        ON DUPLICATE KEY UPDATE version = version + 1
+    </insert>
+
+    <insert id="ensureRows">
+        INSERT INTO bus_aggregate_version (id, domain, aggregate_id, version)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.id}, #{domain}, #{row.aggregateId}, 0)
+        </foreach>
+        ON DUPLICATE KEY UPDATE version = version
+    </insert>
+
+    <select id="lockRows" resultType="com.datasync.starter.entity.AggregateVersion">
+        SELECT id, domain, aggregate_id AS aggregateId, version
+        FROM bus_aggregate_version
+        WHERE domain = #{domain} AND aggregate_id IN
+        <foreach collection="aggregateIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY aggregate_id
+        FOR UPDATE
+    </select>
+
+    <update id="incrementVersions">
+        UPDATE bus_aggregate_version
+        SET version = version + 1
+        WHERE domain = #{domain} AND aggregate_id IN
+        <foreach collection="aggregateIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <select id="currentVersions" resultType="com.datasync.starter.entity.AggregateVersion">
+        SELECT id, domain, aggregate_id AS aggregateId, version
+        FROM bus_aggregate_version
+        WHERE domain = #{domain} AND aggregate_id IN
+        <foreach collection="aggregateIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+</mapper>

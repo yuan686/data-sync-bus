@@ -1,0 +1,10 @@
+---
+description: 用户要求审查改动，或改动涉及跨模块行为、公开契约、重要状态或迁移风险时使用。
+alwaysApply: false
+---
+
+# 按风险审查改动
+
+公共代码的影响范围、复用、精简、类职责和设计模式取舍见 [共享入口与开发纪律](../../.codebuddy/rules/stacks/generic/code-discipline.md)（`QUA-401`~`QUA-407`、`REV-001`）；强制项由哪道门禁拦住见 [gates](../../.codebuddy/rules/gates.md)。涉及公开契约、存储或失败语义时，分别查[服务边界](backend.mdc)、[存储访问](database-access.mdc)或[失败处理](exception-handling.mdc)所指的条文。
+
+从差异追踪调用路径、验证反例和报告发现，用[代码审查技能](../skills/code-change-review/SKILL.md)。

@@ -1,0 +1,12 @@
+---
+description: 用户要求产品、UI、测试等多个岗位或角色审查、验收、核验，或明确要求多个 agent 做核验时读取。当前对话先提出核验角色，等用户确认后再派工。触发条件以 profile-bootstrap 为准。
+alwaysApply: false
+---
+
+# 多角色核验入口
+
+触发条件见 [profile-bootstrap](profile-bootstrap.mdc)。进入后读：
+
+- [多角色核验技能](../../.codebuddy/skills/multi-role-verification/SKILL.md)：查派工、加派和复验步骤。
+
+本路径不启动完整流水线，不读流水线协议。Cursor 只使用当前宿主实际提供的工具；未配置的能力不得模拟或编造执行结果。

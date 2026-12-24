@@ -1,0 +1,11 @@
+---
+description: 新增或改变输入的解析、约束、默认值，或准备合并多个入口的校验时使用。
+alwaysApply: false
+---
+
+# 输入校验
+
+- 约束必须在实际接收并会执行到的路径上生效。只写下声明、运行时没有调用，视为未校验。同一约束的入口见 [shared-code](shared-code.mdc)。
+- 同一约束的编号条文是 `VAL-001`，见 [接口契约](../../.codebuddy/rules/stacks/generic/api-contract.md)。编号规约只读与本次改动直接相关的那一份：改公开入参契约时读该文件；凭据、个人信息、授权，或把不可信输入送进查询、命令、上传、下载、导出时读 [数据安全](../../.codebuddy/rules/stacks/generic/data-security.md)。字段格式校验留在本规则。
+
+沿解析路径验证约束，用[输入校验技能](../skills/request-validation/SKILL.md)。

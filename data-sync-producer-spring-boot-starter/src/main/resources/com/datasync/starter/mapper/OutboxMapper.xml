@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.datasync.starter.mapper.OutboxMapper">
+
+    <sql id="claimColumns">
+        o.id, o.event_id, o.tenant_id, o.domain, o.aggregate_id, o.aggregate_version, o.shard, o.op, o.source,
+        o.payload_json, o.schema_version, o.trace_id, o.producer, o.status, o.attempts, o.next_attempt_at,
+        o.claim_token, o.lease_until, o.sent_time, o.last_error, o.created_time
+    </sql>
+
+    <insert id="insert">
+        INSERT INTO bus_outbox
+            (id, event_id, tenant_id, domain, aggregate_id, aggregate_version, shard, op, source,
+             payload_json, schema_version, trace_id, producer, status, attempts, next_attempt_at)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.id}, #{row.eventId}, #{row.tenantId}, #{row.domain}, #{row.aggregateId},
+             #{row.aggregateVersion}, #{row.shard}, #{row.op}, #{row.source}, #{row.payloadJson},
+             #{row.schemaVersion}, #{row.traceId}, #{row.producer}, 0, 0, NOW(3))
+        </foreach>
+    </insert>
+
+    <!-- 同聚合队头：LEFT JOIN 反连接，禁止嵌套子查询。tier 1 重试/回收，2 CHANGE，3 REPUBLISH。 -->
+    <select id="selectClaimable" resultType="com.datasync.starter.entity.OutboxEntry">
+        SELECT <include refid="claimColumns"/>
+        FROM bus_outbox o
+        LEFT JOIN bus_outbox earlier
+          ON earlier.domain = o.domain
+         AND earlier.aggregate_id = o.aggregate_id
+         AND earlier.aggregate_version &lt; o.aggregate_version
+         AND earlier.is_deleted = 0
+         AND earlier.status IN (0, 4, 5)
+        WHERE o.domain = #{domain}
+          AND o.shard = #{shard}
+          AND o.is_deleted = 0
+          AND o.next_attempt_at &lt;= NOW(3)
+          AND earlier.id IS NULL
+          AND (
+            <choose>
+                <when test="tier == 1">(o.status = 5 OR (o.status = 0 AND o.attempts &gt; 0))</when>
+                <when test="tier == 2">(o.status = 0 AND o.attempts = 0 AND o.source = 'CHANGE')</when>
+                <otherwise>(o.status = 0 AND o.attempts = 0 AND o.source = 'REPUBLISH')</otherwise>
+            </choose>
+          )
+        ORDER BY o.aggregate_id, o.aggregate_version, o.id
+        LIMIT #{limit}
+        FOR UPDATE OF o SKIP LOCKED
+    </select>
+
+    <update id="markInflight">
+        UPDATE bus_outbox
+        SET status = 4, claim_token = #{token},
+            lease_until = DATE_ADD(NOW(3), INTERVAL #{leaseMs} * 1000 MICROSECOND)
+        WHERE status IN (0, 5) AND claim_token IS NULL AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="renewLease">
+        UPDATE bus_outbox
+        SET lease_until = DATE_ADD(NOW(3), INTERVAL #{leaseMs} * 1000 MICROSECOND)
+        WHERE status = 4 AND claim_token = #{token} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="markSent">
+        UPDATE bus_outbox
+        SET status = 1, is_deleted = 1, sent_time = NOW(3), claim_token = NULL, lease_until = NULL,
+            last_error = NULL
+        WHERE status = 4 AND claim_token = #{token} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="markRetryBatch">
+        UPDATE bus_outbox
+        SET status = 5, attempts = attempts + 1,
+            next_attempt_at = CASE id
+            <foreach collection="items" item="item">
+                WHEN #{item.id} THEN DATE_ADD(NOW(3), INTERVAL #{item.delayMs} * 1000 MICROSECOND)
+            </foreach>
+            END,
+            last_error = #{error}, claim_token = NULL, lease_until = NULL
+        WHERE status = 4 AND claim_token = #{token} AND id IN
+        <foreach collection="items" item="item" open="(" separator="," close=")">#{item.id}</foreach>
+    </update>
+
+    <update id="markDead">
+        UPDATE bus_outbox
+        SET status = 3, is_deleted = 1, last_error = #{error}, claim_token = NULL, lease_until = NULL
+        WHERE status = 4 AND claim_token = #{token} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="sweepExpiredLeases">
+        UPDATE bus_outbox
+        SET status = 0, claim_token = NULL, lease_until = NULL
+        WHERE domain = #{domain} AND status = 4 AND is_deleted = 0 AND lease_until &lt; NOW(3)
+    </update>
+
+    <select id="countPending" resultType="long">
+        SELECT COUNT(*) FROM bus_outbox WHERE domain = #{domain} AND status IN (0, 5) AND is_deleted = 0
+    </select>
+
+    <select id="countPendingBySource" resultType="long">
+        SELECT COUNT(*) FROM bus_outbox
+        WHERE domain = #{domain} AND status IN (0, 5) AND is_deleted = 0 AND source = #{source}
+    </select>
+
+    <select id="oldestPendingSeconds" resultType="java.lang.Long">
+        SELECT TIMESTAMPDIFF(SECOND, MIN(created_time), NOW(3))
+        FROM bus_outbox WHERE domain = #{domain} AND status IN (0, 5) AND is_deleted = 0
+    </select>
+
+    <select id="countDead" resultType="long">
+        SELECT COUNT(*) FROM bus_outbox WHERE domain = #{domain} AND status = 3 AND is_deleted = 0
+    </select>
+
+    <select id="maxAttempts" resultType="java.lang.Integer">
+        SELECT MAX(attempts) FROM bus_outbox
+        WHERE domain = #{domain} AND status IN (0, 5) AND is_deleted = 0
+    </select>
+
+    <select id="countOpenShardAtLeast" resultType="int">
+        SELECT COUNT(*) FROM bus_outbox
+        WHERE domain = #{domain} AND is_deleted = 0 AND status IN (0, 4, 5) AND shard &gt;= #{shardCount}
+    </select>
+
+    <select id="countMismatchedShard" resultType="int">
+        SELECT COUNT(*) FROM bus_outbox
+        WHERE domain = #{domain} AND is_deleted = 0 AND status IN (0, 4, 5)
+          AND shard &lt;&gt; ((aggregate_id MOD #{shardCount} + #{shardCount}) MOD #{shardCount})
+    </select>
+
+    <update id="logicalDeleteHandledBefore">
+        UPDATE bus_outbox SET is_deleted = 1
+        WHERE domain = #{domain} AND is_deleted = 0 AND status IN (1, 3)
+          AND created_time &lt; #{cutoff}
+        LIMIT #{limit}
+    </update>
+
+    <update id="restoreByEventId">
+        UPDATE bus_outbox
+        SET status = 0, attempts = 0, next_attempt_at = NOW(3), claim_token = NULL,
+            lease_until = NULL, last_error = NULL, is_deleted = 0,
+            shard = ((aggregate_id MOD #{shardCount} + #{shardCount}) MOD #{shardCount})
+        WHERE event_id = #{eventId}
+    </update>
+</mapper>

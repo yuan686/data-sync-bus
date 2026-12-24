@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.datasync.example.producer.mapper.ProductMapper">
+
+    <sql id="columns">
+        id, tenant_id, name, price, counter, changed_at, is_deleted
+    </sql>
+
+    <select id="selectSnapshots" resultType="com.datasync.example.producer.ExampleProduct">
+        SELECT <include refid="columns"/> FROM example_product
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <select id="selectNextTenant" resultType="java.lang.Long">
+        SELECT MIN(tenant_id) FROM example_product
+        <if test="afterTenantId != null">WHERE tenant_id &gt; #{afterTenantId}</if>
+    </select>
+
+    <select id="selectIdPage" resultType="java.lang.Long">
+        SELECT id FROM example_product WHERE tenant_id = #{tenantId}
+        <if test="afterId != null">AND id &gt; #{afterId}</if>
+        ORDER BY id LIMIT #{limit}
+    </select>
+
+    <select id="countRows" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM example_product
+        <if test="tenantId != null">WHERE tenant_id = #{tenantId}</if>
+    </select>
+
+    <insert id="insert">
+        INSERT INTO example_product (id, tenant_id, name, price, counter, changed_at, is_deleted)
+        VALUES (#{item.id}, #{item.tenantId}, #{item.name}, #{item.price}, #{item.counter},
+                CURRENT_TIMESTAMP(3), 0)
+    </insert>
+
+    <update id="update">
+        UPDATE example_product
+        SET name = #{item.name}, price = #{item.price}, counter = #{item.counter},
+            changed_at = CURRENT_TIMESTAMP(3), is_deleted = 0
+        WHERE id = #{item.id} AND tenant_id = #{item.tenantId} AND is_deleted = 0
+    </update>
+
+    <update id="logicalDelete">
+        UPDATE example_product SET is_deleted = 1, changed_at = CURRENT_TIMESTAMP(3)
+        WHERE id = #{id} AND tenant_id = #{tenantId} AND is_deleted = 0
+    </update>
+
+    <select id="selectByIdAndTenant" resultType="com.datasync.example.producer.entity.ProductEntity">
+        SELECT <include refid="columns"/> FROM example_product
+        WHERE id = #{id} AND tenant_id = #{tenantId}
+    </select>
+
+    <select id="countByTenant" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM example_product WHERE tenant_id = #{tenantId} AND is_deleted = 0
+    </select>
+
+    <select id="pageByTenant" resultType="com.datasync.example.producer.entity.ProductEntity">
+        SELECT <include refid="columns"/> FROM example_product
+        WHERE tenant_id = #{tenantId} AND is_deleted = 0
+        ORDER BY id LIMIT #{offset}, #{limit}
+    </select>
+</mapper>

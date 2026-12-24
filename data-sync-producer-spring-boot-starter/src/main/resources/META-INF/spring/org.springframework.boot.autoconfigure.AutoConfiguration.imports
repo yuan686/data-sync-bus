@@ -1,0 +1,3 @@
+com.datasync.starter.config.OutboxAutoConfiguration
+com.datasync.starter.config.ProducerAutoConfiguration
+com.datasync.starter.config.DisabledBusAutoConfiguration

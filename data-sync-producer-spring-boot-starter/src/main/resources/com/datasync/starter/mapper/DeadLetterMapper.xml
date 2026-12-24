@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.datasync.starter.mapper.DeadLetterMapper">
+
+    <insert id="insert">
+        INSERT INTO bus_dead_letter
+            (id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
+             payload_json, schema_version, trace_id, shard, attempts, fail_reason, replay_status)
+        VALUES
+            (#{id}, #{eventId}, #{domain}, #{tenantId}, #{aggregateId}, #{aggregateVersion},
+             #{op}, #{source}, #{payloadJson}, #{schemaVersion}, #{traceId}, #{shard},
+             #{attempts}, #{failReason}, 0)
+    </insert>
+
+    <select id="listPending" resultType="com.datasync.starter.entity.DeadLetter">
+        SELECT id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
+               payload_json, schema_version, trace_id, shard, attempts, fail_reason, replay_status
+        FROM bus_dead_letter
+        WHERE domain = #{domain} AND replay_status = 0 AND is_deleted = 0
+        ORDER BY created_time
+        LIMIT #{limit}
+    </select>
+
+    <update id="markReplayed">
+        UPDATE bus_dead_letter SET replay_status = 1, replayed_time = #{time}
+        WHERE id = #{id} AND is_deleted = 0 AND replay_status = 0
+    </update>
+
+    <update id="logicalDeleteBefore">
+        UPDATE bus_dead_letter SET is_deleted = 1
+        WHERE domain = #{domain} AND is_deleted = 0 AND replay_status &lt;&gt; 0
+          AND created_time &lt; #{cutoff}
+        LIMIT #{limit}
+    </update>
+</mapper>

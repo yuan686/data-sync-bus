@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: example-producer
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/example_producer?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId}] %logger{36} - %msg%n"
+
+bus:
+  enabled: true
+  schema-update: true
+  domains:
+    - example-product
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+server:
+  port: 9992

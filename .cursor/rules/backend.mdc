@@ -1,0 +1,12 @@
+---
+description: 新增或改变服务的公开接口、跨服务依赖或接入层职责时使用。
+alwaysApply: false
+---
+
+# 服务边界
+
+- 接入层只适配协议和编排调用。业务判断与状态变更放在业务入口，不写在接入层。
+- 跨服务只依赖对方已发布契约，不引用对方内部模型。
+- 详细条文（`LAY-001`、`SVC-001`、`SVC-002`）见 [后端 01-工程结构与分层](../../.codebuddy/rules/stacks/spring-cloud/01-工程结构与分层.md)。编号规约只读与本次改动直接相关的那一份：改公开接口的输入、输出、错误语义，或已发布名称与兼容演进时读 [接口契约](../../.codebuddy/rules/stacks/generic/api-contract.md)；涉及凭据、个人信息、授权或数据可见范围时读 [数据安全](../../.codebuddy/rules/stacks/generic/data-security.md)。
+
+从真实调用方核对契约和依赖方向，用[编码约定](../skills/coding-standards/SKILL.md)。

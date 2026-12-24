@@ -1,0 +1,67 @@
+# 生产端接口测试（IntelliJ HTTP Client / VS Code REST Client）
+# 启动：mvn -pl data-sync-example/producer -am spring-boot:run
+# 默认端口 9992；如改端口，同步调整 baseUrl。
+
+@baseUrl = http://127.0.0.1:9992
+@tenantId = 1
+@productId = 5001
+
+### 1. 新增商品（CREATE：写业务表 + outbox）
+POST {{baseUrl}}/api/v1/products
+Content-Type: application/json
+
+{
+  "id": {{productId}},
+  "tenantId": {{tenantId}},
+  "name": "HTTP测试商品",
+  "price": 99.00,
+  "counter": 1
+}
+
+### 2. 修改商品（UPDATE）
+PUT {{baseUrl}}/api/v1/products/{{productId}}
+Content-Type: application/json
+
+{
+  "id": {{productId}},
+  "tenantId": {{tenantId}},
+  "name": "HTTP测试商品-已修改",
+  "price": 109.50,
+  "counter": 2
+}
+
+### 3. 逻辑删除商品（DELETE）
+DELETE {{baseUrl}}/api/v1/products/{{productId}}?tenantId={{tenantId}}
+
+### 4. 查询单个商品
+GET {{baseUrl}}/api/v1/products/{{productId}}?tenantId={{tenantId}}
+
+### 5. 分页查询商品
+GET {{baseUrl}}/api/v1/products?tenantId={{tenantId}}&pageNo=1&pageSize=20
+
+### 6. 事务回滚验证：用已存在主键再次新增，应返回 409 且不产生 outbox
+POST {{baseUrl}}/api/v1/products
+Content-Type: application/json
+
+{
+  "id": {{productId}},
+  "tenantId": {{tenantId}},
+  "name": "重复主键",
+  "price": 1.00,
+  "counter": 0
+}
+
+### 7. 手动重发：example-product（回填该租户全部历史数据，并记录 batchId）
+POST {{baseUrl}}/api/v1/republish
+Content-Type: application/json
+
+{
+  "tenantId": {{tenantId}}
+}
+
+> {%
+    client.global.set("batchId", response.body.data.batchId);
+%}
+
+### 8. 查询重发批次进度
+GET {{baseUrl}}/api/v1/republish/{{batchId}}?tenantId={{tenantId}}

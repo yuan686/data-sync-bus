@@ -1,0 +1,12 @@
+---
+description: 交付类任务按意图组队时读取。当前对话先提出拟派角色，等用户确认后再派工。触发条件以 profile-bootstrap 为准。
+alwaysApply: false
+---
+
+# 按意图组队入口
+
+触发条件见 [profile-bootstrap](profile-bootstrap.mdc)。进入后读：
+
+- [按意图组队技能](../../.codebuddy/skills/intent-team-dispatch/SKILL.md)：查识别、确认和派工步骤。
+
+本路径不启动完整流水线，不读流水线协议。用户确认前不得派角色开工。Cursor 只使用当前宿主实际提供的工具；未配置的能力不得模拟或编造执行结果。
