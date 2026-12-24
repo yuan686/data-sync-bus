@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /**
  * 按域投递模式。默认 {@link #PAYLOAD}：事务内完整快照进 outbox 与 Kafka。
- * {@link #ID} 为按域可选：Kafka 以身份字段为主，消费端回查整行。
+ * {@link #ID} 为按域可选：事务内只登记主键，提交后由生产端 starter 回查完整快照再投递 Kafka。
  */
 public enum PayloadMode {
 
@@ -28,7 +28,7 @@ public enum PayloadMode {
     }
 
     public String defaultTopic(String domain) {
-        return this == ID ? DomainKey.defaultIdTopic(domain) : DomainKey.defaultTopic(domain);
+        return DomainKey.defaultTopic(domain);
     }
 
     public boolean idMode() {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.datasync.example.consumer.mapper.ProductDetailMirrorMapper">
+
+    <resultMap id="mirrorMap" type="com.datasync.example.consumer.vo.ProductDetailMirrorVO">
+        <id property="detailId" column="detail_id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="productId" column="product_id"/>
+        <result property="title" column="title"/>
+        <result property="content" column="content"/>
+        <result property="changedAt" column="changed_at"/>
+        <result property="isDeleted" column="is_deleted"/>
+        <result property="aggregateVersion" column="aggregate_version"/>
+        <result property="syncedTime" column="synced_time"/>
+    </resultMap>
+
+    <select id="listDetails" resultMap="mirrorMap">
+        SELECT detail_id, tenant_id, product_id, title, content, changed_at,
+               is_deleted, aggregate_version, synced_time
+        FROM mirror_example_product_detail
+        ORDER BY detail_id
+    </select>
+</mapper>

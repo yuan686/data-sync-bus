@@ -22,5 +22,9 @@ data-sync:
       example-product:
         enabled: true
         schema-update: true
+      example-product-detail:
+        enabled: true
+        schema-update: true
+
 server:
   port: 9991

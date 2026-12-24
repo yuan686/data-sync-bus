@@ -4,5 +4,8 @@
 
 @baseUrl = http://127.0.0.1:9991
 
-### 查询镜像表中的所有商品
+### 查询镜像表中的所有商品（PAYLOAD）
 GET {{baseUrl}}/api/v1/products
+
+### 查询镜像表中的所有商品详情
+GET {{baseUrl}}/api/v1/product-details

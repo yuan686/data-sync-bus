@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS `example_product_detail` (
+  `id` bigint NOT NULL COMMENT '详情ID',
+  `tenant_id` bigint NOT NULL COMMENT '租户ID',
+  `product_id` bigint NOT NULL COMMENT '商品ID',
+  `title` varchar(128) DEFAULT NULL COMMENT '详情标题',
+  `content` text COMMENT '详情正文，体积较大，总线只投递主键',
+  `changed_at` datetime(3) DEFAULT CURRENT_TIMESTAMP(3) COMMENT '业务修改时间',
+  `is_deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+  `created_by` bigint DEFAULT NULL COMMENT '创建人',
+  `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `updated_by` bigint DEFAULT NULL COMMENT '更新人',
+  `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_tenant_product` (`tenant_id`, `product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='示例商品详情表';

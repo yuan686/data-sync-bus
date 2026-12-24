@@ -21,8 +21,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 回填单页写入：同一事务内锁版本、读快照、写 outbox（source=REPUBLISH, op=SNAPSHOT）并推进游标。
- * 正确性靠版本行锁；{@link RealtimeOverrideTracker} 只做本进程减载。
+ * 回填单页写入：同一事务内锁版本、写 outbox（source=REPUBLISH, op=SNAPSHOT）并推进游标。
+ * PAYLOAD 再读快照；ID 只登记主键，完整快照由 relay 在投递前回查。正确性靠版本行锁；{@link RealtimeOverrideTracker} 只做本进程减载。
  */
 public class BackfillPageWriter {
 
@@ -129,15 +129,20 @@ public class BackfillPageWriter {
             throw new IllegalStateException("写 outbox 必须处于真实事务内，请先开启业务事务");
         }
         outboxWriter.lockVersions(domain, candidates);
-        Map<Long, ?> current = loadSnapshots(dataDomain, candidates);
         Map<Long, OutboxWrite> items = new LinkedHashMap<>();
-        for (Long aggregateId : candidates) {
-            Object snapshot = current.get(aggregateId);
-            if (snapshot == null) {
-                continue;
+        if (payloadMode.idMode()) {
+            for (Long aggregateId : candidates) {
+                items.put(aggregateId, new OutboxWrite(Operation.SNAPSHOT, "{}"));
             }
-            String payload = payloadMode.idMode() ? "{}" : EnvelopeCodec.writePayload(snapshot);
-            items.put(aggregateId, new OutboxWrite(Operation.SNAPSHOT, payload));
+        } else {
+            Map<Long, ?> current = loadSnapshots(dataDomain, candidates);
+            for (Long aggregateId : candidates) {
+                Object snapshot = current.get(aggregateId);
+                if (snapshot == null) {
+                    continue;
+                }
+                items.put(aggregateId, new OutboxWrite(Operation.SNAPSHOT, EnvelopeCodec.writePayload(snapshot)));
+            }
         }
         if (items.isEmpty()) {
             return 0;

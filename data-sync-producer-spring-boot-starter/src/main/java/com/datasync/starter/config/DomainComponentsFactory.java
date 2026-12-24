@@ -5,6 +5,7 @@ import com.datasync.starter.cleanup.OutboxCleaner;
 import com.datasync.starter.delivery.BackoffPolicy;
 import com.datasync.starter.delivery.DeliveryMetrics;
 import com.datasync.starter.delivery.EnvelopeFactory;
+import com.datasync.starter.delivery.IdSnapshotHydrator;
 import com.datasync.starter.delivery.MessageDispatcher;
 import com.datasync.starter.delivery.RelayStateService;
 import com.datasync.starter.delivery.RelayWorker;
@@ -105,14 +106,15 @@ public class DomainComponentsFactory {
                 publisher.getJitterRatio());
         RelayStateService state = new RelayStateService(outboxStore, deadLetterMapper, ids, tx);
         EnvelopeFactory envelopeFactory = new EnvelopeFactory(domain, producerName,
-                ZoneId.of(view.getRepublish().getZone()), payloadMode);
+                ZoneId.of(view.getRepublish().getZone()));
         MessageDispatcher dispatcher = new MessageDispatcher(producers::getIfAvailable, view.topic(domain),
                 envelopeFactory, publisher.getMaxMessageBytes());
+        IdSnapshotHydrator hydrator = new IdSnapshotHydrator(domain, payloadMode, dataDomain);
         Set<Integer> shards = new LinkedHashSet<>();
         for (int i = 0; i < publisher.getShardCount(); i++) {
             shards.add(i);
         }
-        RelayWorker worker = new RelayWorker(domain, shards, publisher, client, state, dispatcher, metrics,
+        RelayWorker worker = new RelayWorker(domain, shards, publisher, client, state, dispatcher, hydrator, metrics,
                 wakeup, backoff, shard -> properties.shardLock(domain, shard));
         DeliveryMonitor monitor = new DeliveryMonitor(outboxStore, metrics, view);
         BackfillPageWriter pageWriter = new BackfillPageWriter(outboxWriter, republishMapper, overrides, view, tx);

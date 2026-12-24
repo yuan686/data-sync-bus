@@ -1,0 +1,32 @@
+package com.datasync.starter.delivery;
+
+import com.datasync.common.MessageEnvelope;
+import com.datasync.starter.entity.OutboxEntry;
+import org.junit.jupiter.api.Test;
+
+import java.time.ZoneId;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class EnvelopeFactoryTest {
+
+    @Test
+    void hydratedIdRowIsPublishedAsFullSnapshot() {
+        EnvelopeFactory factory = new EnvelopeFactory("property", "property-service", ZoneId.of("Asia/Shanghai"));
+        OutboxEntry row = new OutboxEntry();
+        row.setEventId("1");
+        row.setTenantId(1L);
+        row.setAggregateId(10086L);
+        row.setAggregateVersion(2L);
+        row.setOp("UPDATE");
+        row.setSource("CHANGE");
+        row.setPayloadJson("{\"id\":10086,\"name\":\"A\"}");
+        row.setSchemaVersion(3);
+
+        MessageEnvelope<Object> envelope = factory.assemble(row);
+
+        assertEquals(MessageEnvelope.SCHEMA_VERSION, envelope.getSchemaVersion());
+        assertEquals(Map.of("id", 10086, "name", "A"), envelope.getPayload());
+    }
+}

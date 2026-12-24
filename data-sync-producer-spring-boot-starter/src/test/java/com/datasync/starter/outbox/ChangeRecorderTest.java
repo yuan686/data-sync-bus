@@ -118,6 +118,21 @@ class ChangeRecorderTest {
     }
 
     @Test
+    void idModeReloadDoesNotLoadSnapshot() {
+        beginTransaction();
+        com.datasync.starter.domain.DataDomain<?> dataDomain = mock(com.datasync.starter.domain.DataDomain.class);
+        ChangeRecorder idRecorder = new ChangeRecorder(writer, notification, "property", "房产", 204800,
+                dataDomain, com.datasync.common.PayloadMode.ID);
+        idRecorder.recordReload(1L, java.util.List.of(10086L), Operation.UPDATE);
+        fireBeforeCommit();
+        verify(dataDomain, never()).loadSnapshot(any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<Long, OutboxWrite>> items = ArgumentCaptor.forClass(Map.class);
+        verify(writer).write(eq("property"), eq(1L), items.capture(), eq(ChangeSource.CHANGE), any());
+        assertEquals("{}", items.getValue().get(10086L).payloadJson());
+    }
+
+    @Test
     void noWriterMeansNoop() {
         ChangeRecorder disabled = new ChangeRecorder(null, notification, "property", "房产", 204800);
         disabled.record(1L, 10086L, Operation.UPDATE, Map.of("id", 1));

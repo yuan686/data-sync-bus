@@ -62,7 +62,7 @@ data-sync-bus/
   bus_outbox(status=0) + bus_aggregate_version(version+1)
 ```
 
-- 线协议 topic 默认 `bus.v1.{domain}`（PAYLOAD 模式）或 `bus.v3.{domain}`（ID 模式），消息 key 为 `aggregateId`。
+- 线协议 topic 默认 `bus.v1.{domain}`，PAYLOAD 与 ID 模式相同，消息 key 为 `aggregateId`。Kafka 消息都带完整快照。
 - 投递语义：对外统一表述为 **at-least-once + 消费端幂等 = effectively-once**；不声称端到端 exactly-once。同聚合有序由 Kafka key + `aggregate_version` 保证，不追求跨聚合全局顺序。
 
 ## 快速开始（运行示例）
@@ -75,18 +75,23 @@ mvn clean install
 
 # 2. 创建示例业务表（示例已开 bus.schema-update=true，总线表会自动建）
 mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product.sql
+mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product_detail.sql
 
 # 3. 先启动消费者（端口 9991），再启动生产者（端口 9992）
 mvn -pl data-sync-example/consumer -am spring-boot:run
 mvn -pl data-sync-example/producer -am spring-boot:run
 
-# 4. 发布一条商品变更
+# 4. 发布一条商品变更（PAYLOAD）和一条详情变更（ID）
 curl -X POST http://127.0.0.1:9992/api/v1/products \
   -H 'Content-Type: application/json' \
   -d '{"id":1001,"tenantId":1,"name":"无线鼠标","price":89.00,"counter":0}'
+curl -X POST http://127.0.0.1:9992/api/v1/product-details \
+  -H 'Content-Type: application/json' \
+  -d '{"id":2001,"tenantId":1,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
 
 # 5. 查询消费端镜像表
 curl http://127.0.0.1:9991/api/v1/products
+curl http://127.0.0.1:9991/api/v1/product-details
 ```
 
 示例覆盖的联调场景、接口清单与验证 SQL 见下文「示例模块」章节与 `data-sync-example/README.md`。
@@ -275,12 +280,12 @@ public class ProductService {
 
 - **必须先写业务表，再发布，且处于同一个真实事务内**；没有真实事务会抛 `IllegalStateException`，业务行与 outbox 同事务提交/回滚。
 - `publish(key, tenantId, ids, op)` 只接受 `CREATE` 或 `UPDATE`；删除用 `delete(key, tenantId, ids)`（消息 payload 为空对象，不要求业务行仍存在）。
-- 发布的主键应是本事务改过或锁住的行。starter 会在事务 `beforeCommit` 阶段按主键升序锁版本行、重新调用 `loadSnapshot` 读取最终快照（同一事务内可见未提交变更），再写入 `bus_outbox`。
+- 发布的主键应是本事务改过或锁住的行。starter 会在事务 `beforeCommit` 阶段按主键升序锁版本行。PAYLOAD 再调用 `loadSnapshot` 读取最终快照（同一事务内可见未提交变更）后写入 `bus_outbox`；ID 模式只登记主键，`payload_json` 为 `{}`，不在事务内读取完整快照。提交后 relay 回调该域 `loadSnapshot`，把完整快照写入 Kafka 消息。
 - 同一事务内同一 `(domain, aggregate_id, source)` 合并为一条 outbox：多次登记合并操作类型（最后一次为 `DELETE` 则为 `DELETE`，否则含 `CREATE` 为 `CREATE`，其余为 `UPDATE`）。
 - 同一事务内同一聚合的 `tenantId` 必须一致，否则抛 `BusinessException`。
 - 主键去重并按升序分批（每批 500）锁版本，降低并发死锁概率；空集合直接忽略。
 - 单条快照序列化后超过 `bus.publisher.max-message-bytes`（默认 200KB）会在事务内抛 `BusinessException`。
-- 如果快照超过上限或字段较多，先评估是否只下发必要业务快照字段，而不是简单调大阈值。
+- 如果快照超过上限或字段较多，优先评估该域改用 ID 模式，避免在业务事务内读取并序列化大快照；提交后由 starter 回查完整行再投递。其余场景再评估是否只下发必要业务快照字段，而不是简单调大阈值。
 
 已有现成快照、不想再查库时，可直接使用 `ChangeRecorder`：
 
@@ -323,7 +328,7 @@ public class RepublishController {
 行为：
 
 - `createManual` 立即建 `WAITING` 批次并同步估算 `totalCount`（只用于进度展示）；`nightOnly` 为 true 的批次只在 `bus.republish.window-start ~ window-end` 内执行，窗口外处于 `PAUSED`。
-- 回填执行器按 `bus.republish.*` 的速率、分页、背压、预算推进：按「租户 → 范围 → 主键」游标调用 `DataDomain.loadSnapshot` 读当前整行，在同一事务内写 outbox（`op=SNAPSHOT`、`source=REPUBLISH`、版本继续递增）并推进游标。
+- 回填执行器按 `bus.republish.*` 的速率、分页、背压、预算推进：按「租户 → 范围 → 主键」游标处理。PAYLOAD 调用 `DataDomain.loadSnapshot` 读当前整行后写 outbox；ID 模式只登记主键。随后都由 relay 投递完整快照（`op=SNAPSHOT`、`source=REPUBLISH`、版本继续递增）并推进游标。
 - 手动批次优先于定时批次；同批次页面写入失败会记录失败次数，连续失败达到 `max-fail-count` 置 `FAILED`，否则下次从游标继续。
 - 快照窗口内同进程出现实时 `CHANGE` 的聚合由 `RealtimeOverrideTracker` 跳过（实时流覆盖快照）；跨实例由消费端版本条件兜底。
 - 批次状态：`WAITING(0)`、`RUNNING(1)`、`PAUSED(2)`、`DONE(3)`、`FAILED(4)`；进入终态写入 `finished_time`。
@@ -364,14 +369,15 @@ boolean ok = deadLetterService.replay(letter.getId());
 
 1. 业务调用 `publish`/`delete`/`record`。
 2. 事务 `beforeCommit`：按主键升序向 `bus_aggregate_version` 占位并 `FOR UPDATE` 锁行（不存在先插入），再统一 `version + 1` 取回新版本。
-3. 锁版本后再读最终快照（`loadSnapshot` / `loader` / 显式快照）。
-4. 生成雪花 `event_id`（同时是 outbox `id`），计算分片 `shard = Math.floorMod(aggregateId, shardCount)`，写入 `bus_outbox`（`status=0 PENDING`，`schema_version=2` 或 ID 模式 `3`，`trace_id` 取事务线程 MDC 的 `traceId`，`producer` 取配置或 `spring.application.name`）。
+3. PAYLOAD 锁版本后再读最终快照（`loadSnapshot` / `loader` / 显式快照）；ID 模式跳过读快照，只保留聚合主键。
+4. 生成雪花 `event_id`（同时是 outbox `id`），计算分片 `shard = Math.floorMod(aggregateId, shardCount)`，写入 `bus_outbox`（`status=0 PENDING`，`schema_version=2` 或 ID 模式 `3`，`trace_id` 取事务线程 MDC 的 `traceId`，`producer` 取配置或 `spring.application.name`）。ID 模式的 outbox `schema_version=3` 只标记待回查；投递到 Kafka 的信封仍是 `schemaVersion=2` 完整快照。
 5. 事务 `afterCommit`：进程内信号 + Redisson 频道广播 `qj:bus:outbox:{domain}` 唤醒本域 relay；广播失败仅告警，兜底靠轮询扫描。事务回滚不通知。
 
 ### 8.2 relay 投递
 
 - 每个分片一个线程（默认 8 分片），先用 Redisson 分片锁 `qj:bus:relay:{domain}:{shard}` 竞争归属（看门狗自动续期），再领取。
 - 领取条件：`domain=? AND shard=? AND status IN (0,5) AND is_deleted=0 AND next_attempt_at<=NOW(3)`，按 `aggregate_id, aggregate_version, id` 排序，`LIMIT batch-size FOR UPDATE SKIP LOCKED`，并置 `INFLIGHT(4)` + `claim_token` + `lease_until`。
+- ID 模式领取后、发送前，relay 按主键批量调用该域 `DataDomain.loadSnapshot`，把完整快照填进待发送消息。`DELETE` 不回查。回查失败或缺行按可重试失败处理，不会把空 payload 投到 Kafka。
 - 同一聚合只允许更小未完成版本先发，保证同聚合严格按版本顺序；毒消息通过 `next_attempt_at` 隔离，不阻塞队头。
 - 发送：`key=aggregateId`、`value=EnvelopeCodec` 序列化的信封；`flush()` 期间按 `renew-interval-ms` 续租，租约保留失败（`renew-stale-ms`）则本轮不回写。
 - 结果分类：
@@ -412,7 +418,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.payload-mode` | `PAYLOAD` | 单域默认投递模式：`PAYLOAD` 或 `ID` |
 | `bus.domain-payload-modes.<domain>` | - | 多域按域覆盖投递模式 |
 | `bus.kafka.bootstrap-servers` | - | Kafka 地址；完整模式必填 |
-| `bus.kafka.topic` | 按域名与模式推导 | 仅单域生效；默认 `bus.v1.{domain}` / `bus.v3.{domain}` |
+| `bus.kafka.topic` | 按域名推导 | 仅单域生效；默认 `bus.v1.{domain}` |
 | `bus.kafka.properties` | 空 | 覆盖/追加 Kafka Producer 原生配置 |
 | `bus.publisher.batch-size` | `500` | 单次领取批量，1~1000 |
 | `bus.publisher.shard-count` | `8` | 分片数，必须 > 0；多实例同域须保持一致 |
@@ -479,7 +485,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 1. 在共享契约模块定义 `DomainKey<P>` 与快照类型 `P`（消费端复用同一类与字段名）。
 2. 提供 `DataDomain<P>` Bean（租户级继承 `TenantDataDomain`，Mapper 继承 `TenantSnapshotReader`）。
 3. `bus.domains` 追加域名（单域改 `bus.domain`），若替换投递模式配 `bus.domain-payload-modes.{domain}`。
-4. 消费端注册对应 `MirrorDefinition` Bean 并开启 `data-sync.consumer.domains.{domain}.enabled=true`；两端域名、topic、`payload-mode` 必须一致。
+4. 消费端注册对应 `MirrorDefinition` Bean 并开启 `data-sync.consumer.domains.{domain}.enabled=true`；两端域名与 topic 必须一致。消费端保持默认 PAYLOAD，直接使用 Kafka 中的完整快照。
 5. 需要回填时，该域自动获得独立的回填/清理/锁键。
 
 ### 10.3 场景二：已有快照不重新查库
@@ -565,7 +571,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 
 ### 10.7 场景六：按域切换 ID 模式
 
-`bus.domain-payload-modes.<domain>: ID` 后该域 topic 变为 `bus.v3.{domain}`、`schemaVersion=3`、outbox 只保存 `{}` 占位；接收方必须设置 `payload-mode: ID` 并提供 `SnapshotLoader`（见消费端第 9 节）。ID 模式适合快照很大或下游需要以自身库回查最新整行的场景，其余场景保持默认 PAYLOAD。
+`bus.domain-payload-modes.<domain>: ID` 后，该域事务内只把主键写入 outbox（`payload_json={}`）。提交后 relay 回调该域 `DataDomain.loadSnapshot`，把完整快照放进 Kafka。消费端与 PAYLOAD 模式相同，直接写镜像，不需要回查生产端。同一进程可以按域混用两种模式。ID 模式适合快照较大、不宜放进业务事务的场景。
 
 ### 10.8 生产端不可扩展的边界
 
@@ -691,7 +697,7 @@ data-sync:
         # data-source: primary                # 指定数据源 Bean 名，默认主数据源
         # schema-update: true                 # 默认 true
         # rebuild: false
-        # payload-mode: PAYLOAD               # 须与生产端一致：PAYLOAD 或 ID
+        # payload-mode: PAYLOAD               # 默认即可；生产端 ID 模式投递的也是完整快照
 ```
 
 说明：
@@ -757,7 +763,7 @@ public class MirrorService {
 
 ## 8. 消息日志回调
 
-默认实现 `DefaultConsumeLogCallback` 逐条打印消息业务标识（不打印 payload 原文），并在每批处理完成后打印本批条数与主键列表。需要自定义日志格式或增强内容时，注册自己的 `ConsumeLogCallback` Bean 覆盖默认实现：
+默认实现 `DefaultConsumeLogCallback` 每批处理完成后打印本批条数与消息 ID。单条消息的业务标识只在 debug 输出，不打印 payload 原文。需要自定义日志格式或增强内容时，注册自己的 `ConsumeLogCallback` Bean 覆盖默认实现：
 
 ```java
 @Bean
@@ -791,29 +797,10 @@ ConsumeLogCallback myConsumeLogCallback() {
 
 ## 9. ID 模式（按域可选）
 
-默认 PAYLOAD 模式下，事务内完整快照进 outbox 与 Kafka，消费端直接写镜像表。按域可切换为 ID 模式：Kafka 消息以身份字段为主，消费端回查整行后写入。
+默认 PAYLOAD 模式下，事务内完整快照进 outbox 与 Kafka，消费端直接写镜像表。按域可切换为 ID 模式：事务内只登记主键，提交后由生产端 starter 回调该域 `DataDomain.loadSnapshot`，再把完整快照投到 Kafka。两种模式消费端收到的都是完整业务行，消费端保持默认 PAYLOAD。
 
-- 生产端：`bus.payload-mode: ID` 或 `bus.domain-payload-modes.<domain>: ID`；主题自动为 `bus.v3.{domain}`，`schemaVersion=3`，outbox 与消息的 payload 为 `{}`。
-- 消费端：`data-sync.consumer.domains.{domain}.payload-mode: ID`（须与生产端一致，模式不匹配的消息会被拒绝）；必须额外提供 `SnapshotLoader<P>` Bean：
-
-```java
-@Bean
-SnapshotLoader<ExampleProduct> exampleProductSnapshotLoader(ProductReadMapper mapper) {
-    return new SnapshotLoader<>() {
-        @Override
-        public DomainKey<ExampleProduct> domain() {
-            return ExampleProduct.PRODUCT;
-        }
-
-        @Override
-        public Map<Long, ExampleProduct> load(Collection<Long> ids) {
-            return mapper.loadByIds(ids);
-        }
-    };
-}
-```
-
-`SnapshotLoader` 约束：starter 不发起跨服务 HTTP，允许本地库、同库只读或接入方自备实现；查不到的主键不出现在返回 map 中；失败必须抛错，不得返回空 map 假装成功。`DELETE` 消息不触发回查；非 `DELETE` 消息缺行会抛错并走写入失败重试路径，不会用空 payload 写库。`IN` 由 starter 按 500 分批。
+- 生产端：`bus.payload-mode: ID` 或 `bus.domain-payload-modes.<domain>: ID`。实时发布与回填在事务内都不读取完整快照；outbox 的 `payload_json` 为 `{}`。relay 领取后按主键批量回查，`DELETE` 不回查。回查失败或缺行不会投递空消息。
+- 消费端：不必改 `payload-mode`，也不必实现 `SnapshotLoader`。详情域与商品域一样，用消息里的完整快照写镜像表。
 
 ## 10. 消费端配置项
 
@@ -828,15 +815,15 @@ SnapshotLoader<ExampleProduct> exampleProductSnapshotLoader(ProductReadMapper ma
 | `data-sync.consumer.alert-after-failures` | `5` | 连续失败告警阈值 |
 | `data-sync.consumer.health-enabled` | `false` | 是否注册名为 `dataSync` 的健康检查项 |
 | `data-sync.consumer.domains.{domain}.enabled` | `false` | 是否开启该域消费 |
-| `data-sync.consumer.domains.{domain}.topic` | `bus.v1.{domain}` / `bus.v3.{domain}` | 订阅 topic；长度 ≤ 128 |
+| `data-sync.consumer.domains.{domain}.topic` | `bus.v1.{domain}` | 订阅 topic；长度 ≤ 128 |
 | `data-sync.consumer.domains.{domain}.group-id` | `{spring.application.name}.{domain}` | 消费组；长度 ≤ 128，不同服务不得共用 |
 | `data-sync.consumer.domains.{domain}.table` | 定义里的 `table` | 覆盖镜像表名，可带库名 |
 | `data-sync.consumer.domains.{domain}.data-source` | 主数据源 | 指定数据源 Bean 名 |
 | `data-sync.consumer.domains.{domain}.schema-update` | `true` | 启动建表/补缺列缺索引 |
 | `data-sync.consumer.domains.{domain}.rebuild` | `false` | 重建镜像表后置 true，追平后改回 |
-| `data-sync.consumer.domains.{domain}.payload-mode` | `PAYLOAD` | 须与生产端一致：`PAYLOAD` 或 `ID` |
+| `data-sync.consumer.domains.{domain}.payload-mode` | `PAYLOAD` | 默认即可。生产端 ID 模式投递的也是完整快照 |
 
-启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；开启的域必须有 `MirrorDefinition`，ID 模式必须有 `SnapshotLoader`；多个同域 `MirrorDefinition`/`SnapshotLoader` 重复注册会在启动失败。
+启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；开启的域必须有 `MirrorDefinition`；多个同域 `MirrorDefinition` 重复注册会在启动失败。
 
 ## 11. 消费端可观测
 
@@ -859,7 +846,6 @@ SnapshotLoader<ExampleProduct> exampleProductSnapshotLoader(ProductReadMapper ma
 | 消费域 | 注册多个 `MirrorDefinition` Bean + `domains.{domain}` | 配置 | 每个域独立消费线程、状态、指标 |
 | 表名覆盖 | `domains.{domain}.table` | 配置 | 不改代码即可映射到不同镜像表，可带库名 |
 | 数据源 | `domains.{domain}.data-source` 或提供 `DataSource` Bean | 配置 | 多库场景按域指定数据源 |
-| ID 模式回查 | 实现 `SnapshotLoader<P>` Bean | 必须提供（仅 ID 模式） | 只在 `payload-mode: ID` 时必需 |
 | 消息日志 | 自定义 `ConsumeLogCallback` Bean | 是（`@ConditionalOnMissingBean`） | 替换默认日志实现；必须线程安全、不阻塞、容忍重复 |
 | 健康检查项 | 自定义名为 `dataSync` 的 `CompositeHealthContributor` Bean | 是（`@ConditionalOnMissingBean(name="dataSync")`） | 替换默认健康聚合 |
 | 消费总入口 | 自定义 `DataSyncConsumers` Bean | 是（`@ConditionalOnMissingBean`） | 高级场景整体替换域内消费者装配，需自行维持接口语义 |
@@ -905,22 +891,18 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 
 ### 12.4 场景三：替换默认消息日志
 
-默认回调逐条打印业务标识并在每批结束后打印条数与主键。需要接入审计、链路或自定义格式时注册自己的 `ConsumeLogCallback` Bean（完整示例见第 8 节），注意：
+默认回调在每批结束后打印条数与消息 ID，单条明细只在 debug 输出。需要接入审计、链路或自定义格式时注册自己的 `ConsumeLogCallback` Bean（完整示例见第 8 节），注意：
 
 - 只实现 `onReceived` 即可，`onBatch` 是接口默认方法；需要批次日志时再覆盖。
 - 回调在消费线程执行且多域共享同一个 Bean，必须线程安全、不能阻塞；同一条消息可能因重投再次回调。
 - 只打印业务标识，禁止输出 payload 中的 L3/L4 敏感字段；回调异常会被捕获，不影响写入与位点提交。
 
-### 12.5 场景四：ID 模式接入自有回查
-
-当域配置为 `payload-mode: ID` 时，注册 `SnapshotLoader<P>` Bean（示例见第 9 节）。回查范围就是扩展边界：可以是本服务数据库、同库只读表，或接入方自备的远程查询封装；starter 不会发起跨服务 HTTP。必须做到：查不到的主键不放进返回 map；调用失败抛异常而不是返回空 map；单次回查主键集合可能达到 500，实现内部需控制 `IN` 规模。
-
-### 12.6 场景五：自定义健康检查与完整接管消费装配
+### 12.5 场景四：自定义健康检查与完整接管消费装配
 
 - 替换健康检查项：注册名为 `dataSync` 的 `CompositeHealthContributor` Bean；默认健康检查项只在 `data-sync.consumer.health-enabled=true` 时创建且带 `@ConditionalOnMissingBean(name="dataSync")`，自定义同名 Bean 会覆盖默认实现（装配条件以 `DataSyncConsumerAutoConfiguration` 为准）。
 - 完整接管：`DataSyncConsumers` Bean 带 `@ConditionalOnMissingBean`，高级场景可提供自己的实例。注意 `DataSyncConsumersFactory` 是包内实现（非公开扩展点），自行实现时必须保持 `status(domain)`/`statuses()` 语义、实现 `SmartLifecycle` 启停，并自行承担消费循环、状态与指标注册；一般接入无需走到这一步。
 
-### 12.7 消费端不可扩展的边界
+### 12.6 消费端不可扩展的边界
 
 - 写入器固定为通用 JDBC 写入器（`JdbcChangeWriter`），未暴露自定义 `ChangeWriter` Bean；如需额外派生逻辑，建议在业务侧基于镜像表或数据库触发器实现，不要绕过版本条件直接写镜像表。
 - 没有消费端死信表或人工重放 SPI；需要补数据时由生产端走全量重发。
@@ -934,13 +916,13 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 
 生产端与消费端共享的唯一稳定契约是 `MessageEnvelope<P>`，由 `EnvelopeCodec` 使用独立的 Jackson 配置编解码（不依赖业务应用的 `ObjectMapper`，避免 Long→String、日期格式等应用侧配置污染线协议）。
 
-## 信封字段（PAYLOAD 模式 v2 / ID 模式 v3）
+## 信封字段（v2）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `eventId` | String | 事件稳定身份，取事务内生成的 outbox 主键；重发与死信重放保持不变 |
 | `domain` | String | 数据域，与 `DomainKey.name`、`bus.domain`、topic 推导一致 |
-| `schemaVersion` | Integer | PAYLOAD=2；ID=3 |
+| `schemaVersion` | Integer | 固定为 2。PAYLOAD 与 ID 模式投递到 Kafka 的信封相同 |
 | `tenantId` | Long | 租户 ID |
 | `aggregateId` | String | 聚合主键字符串，同时作为 Kafka 消息 key |
 | `aggregateVersion` | long | 该聚合的事务内递增版本；同聚合有序与消费端乱序检测 |
@@ -949,15 +931,15 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 | `occurredAt` | `OffsetDateTime` | 事件写入时间，近似业务事务提交时间 |
 | `traceId` | String | 从业务线程 MDC 捕获，relay 不重新取值 |
 | `producer` | String | 生产者服务名 |
-| `payload` | P | PAYLOAD：事务内完整快照；ID：写为空对象 `{}`，消费端回查后才有整行 |
+| `payload` | P | 完整业务快照。PAYLOAD 在事务内读取；ID 在提交后由生产端回查。`DELETE` 为空对象 |
 
 编码约定：枚举线协议值使用大写名称；日期输出为 ISO-8601 字符串（`WRITE_DATES_AS_TIMESTAMPS` 关闭）；反序列化忽略未知字段，使 v2 消费者能读取在途 v1 消息里的 `seq`/`rowHash` 旧字段（存在但忽略，按存量消息消费完处理）。
 
 ## 兼容性约束
 
 - `common` 里的 v2 信封字段名与 JSON 格式固定；**新增字段只能追加**，不兼容变更需升版并人工确认。
-- 变更新增数据域时，生产端与消费端需同时确认 `DomainKey` 名称、快照类型、topic 与 `payload-mode` 一致。
-- 升级线协议版本时，先升级消费端（兼容旧版本消息）再升级生产端；ID 模式与 PAYLOAD 模式消息互不兼容，消费端会按 `schemaVersion` 拒绝不匹配的消息。
+- 变更新增数据域时，生产端与消费端需同时确认 `DomainKey` 名称、快照类型与 topic 一致。
+- 升级线协议版本时，先升级消费端（兼容旧版本消息）再升级生产端。
 
 ## 重发 DTO
 
@@ -969,7 +951,7 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 
 ## Kafka
 
-- Topic 命名：`bus.v1.{domain}`（PAYLOAD）/ `bus.v3.{domain}`（ID）。
+- Topic 命名：`bus.v1.{domain}`。
 - 建议 topic 配置：`cleanup.policy=compact`、`segment.ms=1d`、`min.compaction.lag.ms=1d`（同聚合以 `aggregateId` 为 key，压缩保留最新快照语义；是否压缩按消费方重放策略评估）。
 - 生产端 Kafka 固定开启幂等与 `acks=all`；`delivery.timeout.ms` 调整时须同步增大 `bus.publisher.lease-ms`，否则启动校验失败。
 - 生产端开启 `bus.republish.enabled` 时，回填只产生增量事件，不会重建 topic。
@@ -1028,8 +1010,8 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 
 `data-sync-example` 包含两个可独立运行的 Spring Boot 业务服务示例，不在发布范围内：
 
-- `producer`（端口 9992）：商品接口写业务表，在同一事务内经 `ChangePublisher` 登记变更，由 starter 的 relay 投递 Kafka；另提供手动重发与查询进度接口。
-- `consumer`（端口 9991）：注册 `MirrorDefinition` 订阅商品变更，starter 维护镜像表；只暴露一个查询所有商品信息的接口。
+- `producer`（端口 9992）：同一进程投递两个域。商品走 PAYLOAD，事务内写完整快照；商品详情走 ID，事务内只登记主键，提交后由 starter 回查完整快照再投递。另提供手动重发与查询进度接口。
+- `consumer`（端口 9991）：两个域都直接用消息中的完整快照写镜像。查询接口返回的都是完整业务数据。
 
 示例只连本机 MySQL、Redis、Kafka，不依赖任何外部业务工程，不在启动时造演示数据。示例 `application.yml` 中数据源默认 `root/123456`，请按本机环境调整。
 
@@ -1039,15 +1021,16 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 # 1. 安装 starter
 mvn clean install
 
-# 2. 生产端示例：总线表由 bus.schema-update=true 自动创建，另执行商品表脚本
+# 2. 生产端示例：总线表由 bus.schema-update=true 自动创建，另执行商品表与详情表脚本
 mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product.sql
+mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product_detail.sql
 
 # 3. 先启动消费者（9991），再启动生产者（9992）
 mvn -pl data-sync-example/consumer -am spring-boot:run
 mvn -pl data-sync-example/producer -am spring-boot:run
 ```
 
-消费端示例关闭了手动建表需求：镜像表默认由 starter 按 `schema-update=true` 自动建表补列；若关闭 `schema-update`，自行执行 `data-sync-example/consumer/src/main/resources/ddl/mirror_example_product.sql`。
+消费端示例关闭了手动建表需求：镜像表默认由 starter 按 `schema-update=true` 自动建表补列；若关闭 `schema-update`，自行执行 `data-sync-example/consumer/src/main/resources/ddl/` 下对应脚本。
 
 ## 接口与联调场景
 
@@ -1062,25 +1045,32 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 | `DELETE /api/v1/products/{id}?tenantId=` | 逻辑删除并发布 DELETE |
 | `GET /api/v1/products/{id}?tenantId=` | 查询单个商品 |
 | `GET /api/v1/products?tenantId=&pageNo=&pageSize=` | 分页查询商品（pageSize 上限 200） |
-| `POST /api/v1/republish` | 按租户对 `example-product` 手动建重发批次 |
-| `GET /api/v1/republish/{batchId}?tenantId=` | 查询重发批次进度 |
+| `POST /api/v1/product-details` | 新增商品详情（CREATE），ID 模式同事务只登记主键 |
+| `PUT /api/v1/product-details/{id}` | 修改商品详情（UPDATE） |
+| `DELETE /api/v1/product-details/{id}?tenantId=` | 逻辑删除详情并发布 DELETE |
+| `GET /api/v1/product-details/{id}?tenantId=` | 查询单个详情 |
+| `GET /api/v1/product-details?tenantId=&pageNo=&pageSize=` | 分页查询详情（pageSize 上限 200） |
+| `POST /api/v1/republish` | 按租户手动建重发批次。`domains` 可一次传入多个域；只传 `domain` 时重发该域；都不传时重发全部已配置域。响应 `data` 为批次列表 |
+| `GET /api/v1/republish/{batchId}?tenantId=&domain=` | 查询重发批次进度；省略 `domain` 时在已配置域中查找该批次 |
 
 消费端接口：
 
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /api/v1/products` | 查询镜像表中的所有商品 |
+| `GET /api/v1/product-details` | 查询镜像表中的所有商品详情 |
 
 联调预期：
 
 | 场景 | 接口 | 预期 |
 |---|---|---|
-| 新增商品 | `POST /api/v1/products` | 业务表与 `bus_outbox` 同事务写入，relay 投递后 `status=1, is_deleted=1`，消费端镜像表出现该商品 |
+| 新增商品 | `POST /api/v1/products` | PAYLOAD：业务表与完整快照同事务写入，relay 投递后消费端镜像表出现该商品 |
 | 修改商品 | `PUT /api/v1/products/{id}` | `aggregate_version` 递增，镜像表更新为新快照 |
 | 逻辑删除 | `DELETE /api/v1/products/{id}?tenantId=1` | 业务表 `is_deleted=1`，镜像表按版本置删除标记且保留名称 |
+| 新增详情 | `POST /api/v1/product-details` | ID：outbox 只保存主键；relay 回查完整快照后投递，消费端镜像表出现完整详情 |
 | 事务回滚 | 以已存在主键再次 `POST /api/v1/products`（409） | 业务表与 `bus_outbox` 同事务回滚，不产生 Kafka 消息 |
-| 手动重发 | `POST /api/v1/republish`、`GET /api/v1/republish/{batchId}` | 建批并按 `bus.republish.*` 速率/窗口回填 |
-| 查询镜像 | `GET /api/v1/products` | 返回镜像表中的所有商品 |
+| 手动重发 | `POST /api/v1/republish`、`GET /api/v1/republish/{batchId}` | 可一次为多个域建批，并按 `bus.republish.*` 速率/窗口回填 |
+| 查询镜像 | `GET /api/v1/products`、`GET /api/v1/product-details` | 返回镜像表中的完整商品或详情 |
 
 示例快速调用：
 
@@ -1096,11 +1086,20 @@ curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 -H 'Content-Type: applica
 # 逻辑删除 1001
 curl -X DELETE 'http://127.0.0.1:9992/api/v1/products/1001?tenantId=1'
 
-# 手动重发该租户
+# 新增详情 2001（ID 投递）
+curl -X POST http://127.0.0.1:9992/api/v1/product-details -H 'Content-Type: application/json' \
+  -d '{"id":2001,"tenantId":1,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
+
+# 手动重发该租户的全部已配置域
 curl -X POST http://127.0.0.1:9992/api/v1/republish -H 'Content-Type: application/json' -d '{"tenantId":1}'
+
+# 只重发指定域
+curl -X POST http://127.0.0.1:9992/api/v1/republish -H 'Content-Type: application/json' \
+  -d '{"tenantId":1,"domains":["example-product","example-product-detail"]}'
 
 # 查询镜像表
 curl 'http://127.0.0.1:9991/api/v1/products'
+curl 'http://127.0.0.1:9991/api/v1/product-details'
 ```
 
 示例接口的 `tenantId` 由请求传入，仅用于本机联调；真实业务服务应从登录上下文获取并校验数据归属。
@@ -1108,15 +1107,19 @@ curl 'http://127.0.0.1:9991/api/v1/products'
 验证 SQL：
 
 ```sql
--- 生产端：已投递事件
-SELECT aggregate_id, aggregate_version, op, status, is_deleted FROM example_producer.bus_outbox ORDER BY id;
+-- 生产端：已投递事件。两种模式的 Kafka 消息都是完整快照；详情域 outbox 在投递前 payload_json 为 {}
+SELECT domain, aggregate_id, aggregate_version, op, schema_version, payload_json, status, is_deleted
+FROM example_producer.bus_outbox ORDER BY id;
 
 -- 生产端：手动重发批次
-SELECT id, trigger_type, status, total_count, written_count FROM example_producer.bus_republish_batch;
+SELECT id, domain, trigger_type, status, total_count, written_count FROM example_producer.bus_republish_batch;
 
--- 消费端：镜像表
+-- 消费端：镜像表。两种模式最终都是完整业务列
 SELECT product_id, product_name, price, is_deleted, aggregate_version
 FROM example_consumer.mirror_example_product ORDER BY product_id;
+
+SELECT detail_id, product_id, title, content, is_deleted, aggregate_version
+FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 ```
 
 更多示例细节见 `data-sync-example/README.md`、`data-sync-example/producer/README.md`、`data-sync-example/consumer/README.md`。仓库根目录的 `producer.http` / `consumer.http` 可在 IntelliJ HTTP Client 或 VS Code REST Client 中直接执行。
@@ -1155,14 +1158,14 @@ FROM example_consumer.mirror_example_product ORDER BY product_id;
 **Q：日志里有「总线告警 域 xxx 未配置，变更不会记录」**  
 `ChangePublisher`/`ChangeRecorder` 使用的域名不在 `bus.domain(s)` 中。修正配置或调用参数中的 `DomainKey` 名称。
 
-**Q：ID 模式下消费端启动报「必须提供 SnapshotLoader」或消息被拒绝**  
-ID 模式需要消费端注册 `SnapshotLoader<P>` Bean，且两端 `payload-mode` 都为 `ID`、topic 为 `bus.v3.{domain}`；PAYLOAD/ID 消息按 `schemaVersion=2/3` 严格区分。
+**Q：ID 模式详情没有同步到消费端**  
+确认生产端 `bus.domain-payload-modes.example-product-detail=ID`，消费端保持默认 PAYLOAD 且 topic 为 `bus.v1.example-product-detail`。生产端 relay 会回调详情域的 `loadSnapshot`；若回查缺行，该事件会重试，不会把空 payload 写到 Kafka。
 
 **Q：多个实例首次启动同时补列失败**  
 消费端 `schema-update=true` 多实例并发执行 DDL 可能冲突，建议先启动一个实例完成建表/补列再扩容，或关闭自动更新改为发布前集中执行脚本。
 
 **Q：想改 Kafka topic 名称或镜像表名**  
-生产端单域用 `bus.kafka.topic`（多域按 `bus.v1/v3.{domain}` 推导，不提供逐域 topic 配置）；消费端用 `data-sync.consumer.domains.{domain}.topic` 与 `.table`。两端 topic 必须一致。消费端覆盖表名时 `MirrorDefinition.ddl` 脚本里仍写默认表名，starter 会用脚本中表定义创建覆盖后的表。
+生产端单域用 `bus.kafka.topic`（多域按 `bus.v1.{domain}` 推导，不提供逐域 topic 配置）；消费端用 `data-sync.consumer.domains.{domain}.topic` 与 `.table`。两端 topic 必须一致。消费端覆盖表名时 `MirrorDefinition.ddl` 脚本里仍写默认表名，starter 会用脚本中表定义创建覆盖后的表。
 
 **Q：需要查看死信或重放**  
 生产端注入 `DeadLetterService`，`listPending(domain, limit)` 查看待重放死信，`replay(deadLetterId)` 复位原 outbox 行并保留原 `event_id`。消费端没有死信表，需要补数据时在生产端发起全量重发。
@@ -1179,4 +1182,4 @@ ID 模式需要消费端注册 `SnapshotLoader<P>` Bean，且两端 `payload-mod
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
 - **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
 - **消费端不落死信、不提供人工重放**：补数据走生产端全量重发。
-- **消费端写入器不可替换**：固定为 `JdbcChangeWriter`，扩展点集中在 `MirrorDefinition`、`SnapshotLoader`、`ConsumeLogCallback` 与配置。
+- **消费端写入器不可替换**：固定为 `JdbcChangeWriter`，扩展点集中在 `MirrorDefinition`、`ConsumeLogCallback` 与配置。

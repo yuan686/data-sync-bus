@@ -102,6 +102,21 @@ class ChangePublisherTest {
     }
 
     @Test
+    void idModePublishesIdsWithoutLoadingSnapshots() {
+        beginTransaction();
+        ChangePublisher idPublisher = new ChangePublisher(registry(new CategoryDomain(reader),
+                com.datasync.common.PayloadMode.ID));
+
+        idPublisher.publish(CATEGORY, 1L, List.of(1L, 2L), Operation.UPDATE);
+        fireBeforeCommit();
+
+        assertThat(reader.queries).isEmpty();
+        Map<Long, OutboxWrite> items = written(Operation.UPDATE, 1).get(0);
+        assertThat(items.get(1L).payloadJson()).isEqualTo("{}");
+        assertThat(items.get(2L).payloadJson()).isEqualTo("{}");
+    }
+
+    @Test
     void doesNothingWhenDomainIsNotConfigured() {
         publisher.publish(DomainKey.of("asset-type", Category.class), 1L, List.of(1L), Operation.UPDATE);
 
@@ -129,8 +144,12 @@ class ChangePublisherTest {
     }
 
     private DomainRegistry registry(CategoryDomain dataDomain) {
+        return registry(dataDomain, com.datasync.common.PayloadMode.PAYLOAD);
+    }
+
+    private DomainRegistry registry(CategoryDomain dataDomain, com.datasync.common.PayloadMode payloadMode) {
         ChangeRecorder recorder = new ChangeRecorder(writer, mock(OutboxNotification.class), CATEGORY.name(),
-                CATEGORY.name(), 204800, dataDomain, com.datasync.common.PayloadMode.PAYLOAD);
+                CATEGORY.name(), 204800, dataDomain, payloadMode);
         return new DomainRegistry(CATEGORY.name(), Map.of(CATEGORY.name(), new DomainComponents(CATEGORY.name(),
                 dataDomain, null, recorder, null, null, null, null, null)));
     }

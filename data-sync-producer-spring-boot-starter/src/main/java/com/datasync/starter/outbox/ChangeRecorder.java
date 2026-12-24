@@ -23,7 +23,8 @@ import java.util.function.Function;
  * 事务内记录聚合变更。同一事务同一 {@code (domain, aggregate_id, source)} 在 beforeCommit 合并为一条 outbox。
  *
  * <p>业务优先用 {@link ChangePublisher}；已有现成快照时直接用本类显式传 snapshot。
- * loader 重载在锁版本之后调用。总线关闭时写入器为空，record 直接返回。</p>
+ * PAYLOAD 的 loader 重载在锁版本之后调用；ID 模式 beforeCommit 不读快照，提交后由 relay 回查。
+ * 总线关闭时写入器为空，record 直接返回。</p>
  */
 public class ChangeRecorder {
 
@@ -61,7 +62,12 @@ public class ChangeRecorder {
         return writer != null;
     }
 
-    /** 显式传快照。ID 模式下 snapshot 不进入 Kafka。 */
+    /** ID 模式只登记主键，事务内不读完整快照。 */
+    public boolean idMode() {
+        return payloadMode.idMode();
+    }
+
+    /** 显式传快照。ID 模式下事务内不把 snapshot 写入 outbox，提交后由 relay 再读完整行。 */
     public void record(Long tenantId, Long aggregateId, Operation op, Object snapshot) {
         if (writer == null) {
             return;
@@ -107,7 +113,7 @@ public class ChangeRecorder {
         });
     }
 
-    /** publish 路径：提交前锁版本并重新 loadSnapshot。 */
+    /** publish 路径：提交前锁版本。PAYLOAD 再读最终快照；ID 只写主键占位。 */
     public void recordReload(Long tenantId, Collection<Long> ids, Operation op) {
         if (writer == null || ids == null || ids.isEmpty()) {
             return;
@@ -184,6 +190,9 @@ public class ChangeRecorder {
     }
 
     private Map<Long, ?> loadAfterLock(List<Long> ids, Buffer buffer) {
+        if (payloadMode.idMode()) {
+            return Map.of();
+        }
         List<Long> reloadIds = new ArrayList<>();
         List<Long> loaderIds = new ArrayList<>();
         for (Long id : ids) {

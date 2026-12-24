@@ -32,6 +32,7 @@ public class RelayWorker implements SmartLifecycle {
     private final RedissonClient redisson;
     private final RelayStateService state;
     private final MessageDispatcher dispatcher;
+    private final IdSnapshotHydrator hydrator;
     private final DeliveryMetrics metrics;
     private final WakeupSignal wakeup;
     private final BackoffPolicy backoff;
@@ -43,12 +44,19 @@ public class RelayWorker implements SmartLifecycle {
     public RelayWorker(String domain, Set<Integer> shards, SyncProperties.Publisher config, RedissonClient redisson,
                        RelayStateService state, MessageDispatcher dispatcher, DeliveryMetrics metrics,
                        WakeupSignal wakeup, BackoffPolicy backoff, IntFunction<String> lockKey) {
+        this(domain, shards, config, redisson, state, dispatcher, null, metrics, wakeup, backoff, lockKey);
+    }
+
+    public RelayWorker(String domain, Set<Integer> shards, SyncProperties.Publisher config, RedissonClient redisson,
+                       RelayStateService state, MessageDispatcher dispatcher, IdSnapshotHydrator hydrator,
+                       DeliveryMetrics metrics, WakeupSignal wakeup, BackoffPolicy backoff, IntFunction<String> lockKey) {
         this.domain = domain;
         this.shards = Set.copyOf(shards);
         this.config = config;
         this.redisson = redisson;
         this.state = state;
         this.dispatcher = dispatcher;
+        this.hydrator = hydrator;
         this.metrics = metrics;
         this.wakeup = wakeup;
         this.backoff = backoff;
@@ -65,7 +73,13 @@ public class RelayWorker implements SmartLifecycle {
         List<Long> ids = rows.stream().map(OutboxEntry::getId).toList();
         LeaseHold hold = new LeaseHold(state, ids, token, config.getLeaseMs(), config.getRenewIntervalMs(),
                 config.getRenewStaleMs());
-        MessageDispatcher.SendOutcome outcome = dispatcher.send(rows, hold::renewIfDue);
+        hold.renewIfDue();
+        IdSnapshotHydrator.HydrateOutcome hydrated = hydrator == null
+                ? new IdSnapshotHydrator.HydrateOutcome(rows, List.of())
+                : hydrator.fill(rows);
+        MessageDispatcher.SendOutcome outcome = hydrated.ready().isEmpty()
+                ? new MessageDispatcher.SendOutcome(List.of(), List.of(), List.of())
+                : dispatcher.send(hydrated.ready(), hold::renewIfDue);
         if (!hold.stillHeld()) {
             log.error("总线告警 {} 分片 {} 发送结束时已失去租约，本轮不回写 token={}", domain, shard, token);
             return false;
@@ -82,8 +96,10 @@ public class RelayWorker implements SmartLifecycle {
             dead.add(deadLetter(failure.row(), failure.reason()));
             deadIds.add(failure.row().getId());
         }
+        List<MessageDispatcher.Failure> retryable = new ArrayList<>(hydrated.retryable());
+        retryable.addAll(outcome.retryable());
         List<RetryMark> retries = new ArrayList<>();
-        for (MessageDispatcher.Failure failure : outcome.retryable()) {
+        for (MessageDispatcher.Failure failure : retryable) {
             int attempts = (failure.row().getAttempts() == null ? 0 : failure.row().getAttempts()) + 1;
             if (attempts > config.getMaxAttempts()) {
                 dead.add(deadLetter(failure.row(), "重试超限 attempts=" + attempts));

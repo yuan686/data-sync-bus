@@ -1,6 +1,7 @@
 package com.datasync.example.producer.common;
 
 import com.datasync.starter.support.BusinessException;
+import com.datasync.starter.support.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,6 +47,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex) {
         return respond(ErrorCode.BUSINESS_ERROR, ex.getMessage());
+    }
+
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(NotFoundException ex) {
+        return respond(ErrorCode.NOT_FOUND, ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

@@ -24,6 +24,10 @@ bus:
   schema-update: true
   domains:
     - example-product
+    - example-product-detail
+  domain-payload-modes:
+    example-product: PAYLOAD
+    example-product-detail: ID
   kafka:
     bootstrap-servers: 127.0.0.1:9092
 server:

@@ -15,7 +15,8 @@ import java.time.OffsetDateTime;
  * 任何字段的增删都必须升级 {@link #SCHEMA_VERSION}，并保证新旧消费者可兼容。</p>
  *
  * <p>v2 相对 v1：删除 {@code seq}/{@code rowHash}，新增 {@code aggregateVersion}/{@code traceId}；
- * payload 是事务内完整快照，禁止投递时回查覆盖。读取 v1 消息时容忍旧字段存在但忽略
+ * payload 是完整快照。PAYLOAD 模式在事务内读取；ID 模式在事务提交后、投递前由生产端回查。
+ * 读取 v1 消息时容忍旧字段存在但忽略
  * （{@link EnvelopeCodec} 关闭了未知属性失败），存量 v1 消息按消费完处理。</p>
  *
  * <p>Kafka topic 为 {@code bus.v1.{domain}}，消息 key 为 {@link #aggregateId}。</p>
@@ -68,7 +69,7 @@ public class MessageEnvelope<P> {
     @Schema(description = "生产者服务名")
     private String producer;
 
-    @Schema(description = "PAYLOAD：事务内完整快照，不得投递时回查覆盖。ID：非 DELETE 可空，消费端回查后才有整行")
+    @Schema(description = "完整业务快照。PAYLOAD 在事务内读取；ID 在提交后由生产端回查。DELETE 为空对象")
     private P payload;
 
     /**

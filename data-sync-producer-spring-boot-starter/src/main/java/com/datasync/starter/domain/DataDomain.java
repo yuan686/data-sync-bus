@@ -8,7 +8,8 @@ import java.util.Map;
  * 数据域接入点。每个开启投递的域必须提供一个实现。
  *
  * <p>职责：① 全量回填时按「租户 → 范围 → 主键」三级游标分页；
- * ② 按主键读取整行快照，回填与 ChangePublisher 共用。投递时不再回查业务表。
+ * ② 按主键读取整行快照，PAYLOAD 回填、ChangePublisher 与 ID 模式提交后回查共用。
+ * ID 模式实时发布与回填只登记主键，完整快照在投递前由 starter 调用本方法读取。
  * 租户级数据域可继承 {@link TenantDataDomain}。</p>
  *
  * @param <P> 整行内容快照
@@ -18,7 +19,7 @@ public interface DataDomain<P> {
     /** @return 数据域，必须与 {@code bus.domain} 一致 */
     String domain();
 
-    /** 在调用方事务内读取当前整行快照，含已逻辑删除的行；查不到的主键不返回。须同数据源、无远程调用。 */
+    /** 读取当前整行快照，含已逻辑删除的行；查不到的主键不返回。PAYLOAD 在业务事务内调用，ID 模式在提交后由 relay 调用。须同数据源、无远程调用。 */
     Map<Long, P> loadSnapshot(Collection<Long> ids);
 
     /** @return 大于 afterTenantId 的最小租户，为空表示遍历结束 */

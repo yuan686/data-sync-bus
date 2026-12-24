@@ -5,6 +5,7 @@
 @baseUrl = http://127.0.0.1:9992
 @tenantId = 1
 @productId = 5001
+@detailId = 6001
 
 ### 1. 新增商品（CREATE：写业务表 + outbox）
 POST {{baseUrl}}/api/v1/products
@@ -51,7 +52,19 @@ Content-Type: application/json
   "counter": 0
 }
 
-### 7. 手动重发：example-product（回填该租户全部历史数据，并记录 batchId）
+### 7. 新增商品详情（ID 模式：事务内只登记主键，提交后 starter 回查完整快照再投递）
+POST {{baseUrl}}/api/v1/product-details
+Content-Type: application/json
+
+{
+  "id": {{detailId}},
+  "tenantId": {{tenantId}},
+  "productId": {{productId}},
+  "title": "HTTP测试详情",
+  "content": "详情正文较大，事务内只登记主键。"
+}
+
+### 8. 手动重发：当前已配置的全部域（响应 data 为批次列表）
 POST {{baseUrl}}/api/v1/republish
 Content-Type: application/json
 
@@ -60,8 +73,17 @@ Content-Type: application/json
 }
 
 > {%
-    client.global.set("batchId", response.body.data.batchId);
+    client.global.set("batchId", response.body.data[0].batchId);
 %}
 
-### 8. 查询重发批次进度
+### 9. 手动重发：指定多个域
+POST {{baseUrl}}/api/v1/republish
+Content-Type: application/json
+
+{
+  "tenantId": {{tenantId}},
+  "domains": ["example-product", "example-product-detail"]
+}
+
+### 10. 查询重发批次进度
 GET {{baseUrl}}/api/v1/republish/{{batchId}}?tenantId={{tenantId}}
