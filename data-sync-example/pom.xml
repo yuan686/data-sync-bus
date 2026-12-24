@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.datasync</groupId>
+        <groupId>io.github.yuan686</groupId>
         <artifactId>data-sync-bus</artifactId>
         <version>1.0.0</version>
     </parent>
@@ -20,6 +20,10 @@
     </modules>
 
     <properties>
+        <central.skipPublishing>true</central.skipPublishing>
+        <maven.source.skip>true</maven.source.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <gpg.skip>true</gpg.skip>
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
     </properties>

@@ -41,9 +41,9 @@ data-sync-bus/
 
 | 制品 | 用途 | 主要传递依赖 |
 |---|---|---|
-| `com.datasync:data-sync-common` | 线协议与共享 DTO | jackson-databind、jackson-datatype-jsr310、swagger-annotations-jakarta、jakarta.validation-api |
-| `com.datasync:data-sync-producer-spring-boot-starter` | 生产端 | spring-boot-autoconfigure、spring-tx、mybatis-plus-core/annotation、mybatis-spring、redisson、kafka-clients、micrometer-core、spring-boot-actuator |
-| `com.datasync:data-sync-consumer-spring-boot-starter` | 消费端 | spring-boot-autoconfigure、spring-jdbc、kafka-clients、micrometer-core、spring-boot-actuator |
+| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | jackson-databind、jackson-datatype-jsr310、swagger-annotations-jakarta、jakarta.validation-api |
+| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | spring-boot-autoconfigure、spring-tx、mybatis-plus-core/annotation、mybatis-spring、redisson、kafka-clients、micrometer-core、spring-boot-actuator |
+| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | spring-boot-autoconfigure、spring-jdbc、kafka-clients、micrometer-core、spring-boot-actuator |
 
 两个 starter 都不包含数据库驱动与连接池，由接入工程自行提供（如 `mysql-connector-j`、HikariCP/`spring-boot-starter-jdbc`）。
 
@@ -106,7 +106,7 @@ curl http://127.0.0.1:9991/api/v1/product-details
 
 ```xml
 <dependency>
-    <groupId>com.datasync</groupId>
+    <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
     <version>1.0.0</version>
 </dependency>
@@ -590,7 +590,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 
 ```xml
 <dependency>
-    <groupId>com.datasync</groupId>
+    <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
     <version>1.0.0</version>
 </dependency>
@@ -1000,7 +1000,7 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 
 单元测试使用 JUnit 5 + Mockito + AssertJ；部分测试（如 `JdbcChangeWriterTest`、`ProducerSchemaInitializerMysqlTest`）依赖本机 MySQL（`LocalMysql` 测试辅助类），运行前请确认测试环境数据库可用或按测试说明跳过。
 
-发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`com.datasync`）、版本（`1.0.0`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
+发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.0`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
 
 ---
 
@@ -1175,7 +1175,7 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 
 - **投递语义**：at-least-once + 消费端幂等 = effectively-once；不声称端到端 exactly-once。
 - **有序性**：同聚合有序由 Kafka key + `aggregate_version` 保证；不追求跨聚合全局顺序。
-- **无外部工程依赖**：`groupId=com.datasync`，父 POM 为 Spring Boot 官方 parent，发号器与异常内置。
+- **无外部工程依赖**：`groupId=io.github.yuan686`，父 POM 为 Spring Boot 官方 parent，发号器与异常内置。
 - **D-08**：追平判断（`caughtUp`/`rebuild`）为本仓库业务特定设计，非业界标准。
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
 - **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
