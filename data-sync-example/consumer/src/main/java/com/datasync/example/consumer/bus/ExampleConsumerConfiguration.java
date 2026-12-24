@@ -1,8 +1,6 @@
-package com.datasync.example.consumer.config;
+package com.datasync.example.consumer.bus;
 
 import com.datasync.consumer.MirrorDefinition;
-import com.datasync.example.consumer.ExampleProduct;
-import com.datasync.example.consumer.ExampleProductDetail;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -19,7 +17,7 @@ public class ExampleConsumerConfiguration {
                 .column("counter", ExampleProduct::getCounter)
                 .column("changed_at", ExampleProduct::getChangedAt)
                 .deleted(ExampleProduct::getIsDeleted)
-                .ddl("ddl/mirror_example_product.sql")
+                .ddl("bus/mirror_example_product.sql")
                 .build();
     }
 
@@ -33,7 +31,7 @@ public class ExampleConsumerConfiguration {
                 .column("content", ExampleProductDetail::getContent)
                 .column("changed_at", ExampleProductDetail::getChangedAt)
                 .deleted(ExampleProductDetail::getIsDeleted)
-                .ddl("ddl/mirror_example_product_detail.sql")
+                .ddl("bus/mirror_example_product_detail.sql")
                 .build();
     }
 }

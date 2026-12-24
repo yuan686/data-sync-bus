@@ -1,6 +1,6 @@
 package com.datasync.example.producer.mapper;
 
-import com.datasync.example.producer.ExampleProductDetail;
+import com.datasync.example.producer.bus.ExampleProductDetail;
 import com.datasync.example.producer.entity.ProductDetailEntity;
 import com.datasync.starter.domain.TenantSnapshotReader;
 import org.apache.ibatis.annotations.Mapper;

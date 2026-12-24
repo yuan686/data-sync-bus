@@ -10,12 +10,14 @@
 代码位置：
 
 - 启动类：`src/main/java/com/datasync/example/producer/ExampleProducerApplication.java`
-- 商品快照与域标识：`ExampleProduct.java`（PAYLOAD）
-- 详情快照与域标识：`ExampleProductDetail.java`（ID）
-- 数据域定义：`domain/ExampleProductDomain.java`、`domain/ExampleProductDetailDomain.java`
-- 持久化模型与 Mapper：`entity/`、`mapper/`、`src/main/resources/mapper/`
+- 数据同步接入：`src/main/java/com/datasync/example/producer/bus/`
+  - 商品快照与域标识：`ExampleProduct.java`（PAYLOAD）
+  - 详情快照与域标识：`ExampleProductDetail.java`（ID）
+  - 数据域定义：`ExampleProductDomain.java`、`ExampleProductDetailDomain.java`
+  - 手动重发：`RepublishController.java`、`ManualRepublishService.java`、`RepublishCommand.java`
+- 持久化模型与 Mapper：`entity/`、`mapper/`、`src/main/resources/mapper/`（Mapper 同时提供 `TenantSnapshotReader` 四条查询）
 - 业务层：`service/ProductService.java`、`service/ProductDetailService.java`
-- 接入层：`controller/ProductController.java`、`controller/ProductDetailController.java`、`controller/RepublishController.java`
+- 接入层：`controller/ProductController.java`、`controller/ProductDetailController.java`
 - 统一响应与异常：`common/`
 - 配置：`src/main/resources/application.yml`
 - 业务表：`src/main/resources/ddl/example_product.sql`、`ddl/example_product_detail.sql`

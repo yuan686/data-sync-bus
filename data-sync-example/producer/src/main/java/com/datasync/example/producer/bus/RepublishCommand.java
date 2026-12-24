@@ -1,4 +1,4 @@
-package com.datasync.example.producer.dto;
+package com.datasync.example.producer.bus;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

@@ -1,4 +1,4 @@
-package com.datasync.example.consumer;
+package com.datasync.example.consumer.bus;
 
 import com.datasync.common.DomainKey;
 import lombok.Data;

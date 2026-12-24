@@ -204,7 +204,7 @@ public interface ProductMapper extends TenantSnapshotReader<ExampleProduct> {
 ```
 
 ```xml
-<select id="selectSnapshots" resultType="com.datasync.example.producer.ExampleProduct">
+<select id="selectSnapshots" resultType="com.datasync.example.producer.bus.ExampleProduct">
     SELECT id, tenant_id, name, price, counter, changed_at, is_deleted
     FROM example_product
     WHERE id IN
@@ -616,7 +616,7 @@ public class ExampleConsumerConfiguration {
                 .column("counter", ExampleProduct::getCounter)
                 .column("changed_at", ExampleProduct::getChangedAt)
                 .deleted(ExampleProduct::getIsDeleted)
-                .ddl("ddl/mirror_example_product.sql")
+                .ddl("bus/mirror_example_product.sql")
                 .build();
     }
 }
@@ -1010,8 +1010,8 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 
 `data-sync-example` 包含两个可独立运行的 Spring Boot 业务服务示例，不在发布范围内：
 
-- `producer`（端口 9992）：同一进程投递两个域。商品走 PAYLOAD，事务内写完整快照；商品详情走 ID，事务内只登记主键，提交后由 starter 回查完整快照再投递。另提供手动重发与查询进度接口。
-- `consumer`（端口 9991）：两个域都直接用消息中的完整快照写镜像。查询接口返回的都是完整业务数据。
+- `producer`（端口 9992）：同一进程投递两个域。商品走 PAYLOAD，事务内写完整快照；商品详情走 ID，事务内只登记主键，提交后由 starter 回查完整快照再投递。另提供手动重发与查询进度接口。数据同步接入代码在 `producer/.../bus/`。
+- `consumer`（端口 9991）：两个域都直接用消息中的完整快照写镜像。查询接口返回的都是完整业务数据。数据同步接入代码在 `consumer/.../bus/`，镜像表 DDL 在 `consumer/src/main/resources/bus/`。
 
 示例只连本机 MySQL、Redis、Kafka，不依赖任何外部业务工程，不在启动时造演示数据。示例 `application.yml` 中数据源默认 `root/123456`，请按本机环境调整。
 
@@ -1030,7 +1030,7 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 mvn -pl data-sync-example/producer -am spring-boot:run
 ```
 
-消费端示例关闭了手动建表需求：镜像表默认由 starter 按 `schema-update=true` 自动建表补列；若关闭 `schema-update`，自行执行 `data-sync-example/consumer/src/main/resources/ddl/` 下对应脚本。
+消费端示例关闭了手动建表需求：镜像表默认由 starter 按 `schema-update=true` 自动建表补列；若关闭 `schema-update`，自行执行 `data-sync-example/consumer/src/main/resources/bus/` 下对应脚本。
 
 ## 接口与联调场景
 

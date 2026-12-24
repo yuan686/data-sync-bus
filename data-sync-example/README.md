@@ -7,6 +7,8 @@
 
 两个示例都不在启动时造演示数据、不轮询等待。示例只连本机 MySQL、Redis、Kafka，不依赖任何外部业务工程。
 
+两端的数据同步接入代码各自放在 `bus` 包：生产者是快照、数据域与手动重发；消费者是快照、镜像表定义与镜像表 DDL。商品/详情的业务 CRUD 和镜像查询仍留在各自业务包中。
+
 ## 准备
 
 先在仓库根目录安装 starter，并启动本机 MySQL（3306）、Redis（6379）、Kafka（9092）：
@@ -28,7 +30,7 @@ mysql -uroot -p example_producer < data-sync-example/producer/src/main/resources
 
 正式接入默认 `bus.schema-update=false`，需按顺序执行生产端 starter `META-INF/data-sync/` 脚本，见 `producer/README.md`。
 
-消费端库 `example_consumer`：镜像表默认由 starter 按 `schema-update=true` 建表补列，无需额外脚本。若关闭 `schema-update`，自行执行 `data-sync-example/consumer/src/main/resources/ddl/` 下对应脚本。
+消费端库 `example_consumer`：镜像表默认由 starter 按 `schema-update=true` 建表补列，无需额外脚本。若关闭 `schema-update`，自行执行 `data-sync-example/consumer/src/main/resources/bus/` 下对应脚本。
 
 ## 启动顺序
 

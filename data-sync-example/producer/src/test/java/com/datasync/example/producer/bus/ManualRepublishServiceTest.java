@@ -1,10 +1,9 @@
-package com.datasync.example.producer.service;
+package com.datasync.example.producer.bus;
 
 import com.datasync.common.republish.RepublishBatchView;
 import com.datasync.common.republish.RepublishRequest;
 import com.datasync.example.producer.common.ApiException;
 import com.datasync.example.producer.common.ErrorCode;
-import com.datasync.example.producer.dto.RepublishCommand;
 import com.datasync.starter.config.DomainComponents;
 import com.datasync.starter.domain.DomainRegistry;
 import com.datasync.starter.republish.RepublishService;

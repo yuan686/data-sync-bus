@@ -10,12 +10,13 @@
 代码位置：
 
 - 启动类：`src/main/java/com/datasync/example/consumer/ExampleConsumerApplication.java`
-- 消息载荷约定：`ExampleProduct.java`、`ExampleProductDetail.java`
-- 镜像表定义：`config/ExampleConsumerConfiguration.java`
+- 数据同步接入：`src/main/java/com/datasync/example/consumer/bus/`
+  - 消息载荷约定：`ExampleProduct.java`、`ExampleProductDetail.java`
+  - 镜像表定义：`ExampleConsumerConfiguration.java`
 - 查询接口：`mapper/`、`src/main/resources/mapper/`、`service/`、`controller/`
 - 统一响应与异常：`common/`
 - 配置：`src/main/resources/application.yml`
-- 镜像表 DDL：`src/main/resources/ddl/mirror_example_product.sql`、`ddl/mirror_example_product_detail.sql`
+- 镜像表 DDL：`src/main/resources/bus/mirror_example_product.sql`、`bus/mirror_example_product_detail.sql`
 
 ## 准备
 
@@ -53,7 +54,7 @@ mvn clean install
 
 ## 要建的表
 
-镜像表脚本交给 `MirrorDefinition.ddl`，由 starter 按 `schema-update=true` 自动创建，无需手工建表；关闭 `schema-update` 时自行执行 `ddl/` 下对应脚本。生产库的总线表不在本消费者库。
+镜像表脚本交给 `MirrorDefinition.ddl`，由 starter 按 `schema-update=true` 自动创建，无需手工建表；关闭 `schema-update` 时自行执行 `bus/` 下对应脚本。生产库的总线表不在本消费者库。
 
 ## 业务接口
 

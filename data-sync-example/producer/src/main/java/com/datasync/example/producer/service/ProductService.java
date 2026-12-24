@@ -1,7 +1,7 @@
 package com.datasync.example.producer.service;
 
 import com.datasync.common.Operation;
-import com.datasync.example.producer.ExampleProduct;
+import com.datasync.example.producer.bus.ExampleProduct;
 import com.datasync.example.producer.common.ApiException;
 import com.datasync.example.producer.dto.ProductQuery;
 import com.datasync.example.producer.dto.ProductWriteRequest;

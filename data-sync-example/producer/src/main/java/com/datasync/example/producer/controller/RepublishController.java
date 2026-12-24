@@ -1,9 +1,9 @@
 package com.datasync.example.producer.controller;
 
 import com.datasync.common.republish.RepublishBatchView;
+import com.datasync.example.producer.bus.ManualRepublishService;
+import com.datasync.example.producer.bus.RepublishCommand;
 import com.datasync.example.producer.common.ApiResponse;
-import com.datasync.example.producer.dto.RepublishCommand;
-import com.datasync.example.producer.service.ManualRepublishService;
 import jakarta.validation.Valid;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -7,7 +7,7 @@
         id, tenant_id, product_id, title, content, changed_at, is_deleted
     </sql>
 
-    <select id="selectSnapshots" resultType="com.datasync.example.producer.ExampleProductDetail">
+    <select id="selectSnapshots" resultType="com.datasync.example.producer.bus.ExampleProductDetail">
         SELECT <include refid="columns"/> FROM example_product_detail
         WHERE id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
