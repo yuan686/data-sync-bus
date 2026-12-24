@@ -108,7 +108,7 @@ curl http://127.0.0.1:9991/api/v1/product-details
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
 </dependency>
 ```
 
@@ -592,7 +592,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
 </dependency>
 ```
 
@@ -1000,7 +1000,7 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 
 单元测试使用 JUnit 5 + Mockito + AssertJ；部分测试（如 `JdbcChangeWriterTest`、`ProducerSchemaInitializerMysqlTest`）依赖本机 MySQL（`LocalMysql` 测试辅助类），运行前请确认测试环境数据库可用或按测试说明跳过。
 
-发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.0`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
+发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.1`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
 
 ---
 
