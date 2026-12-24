@@ -8,6 +8,12 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
+/**
+ * 商品详情业务表访问。继承 {@code TenantSnapshotReader} 后须实现四条快照查询。
+ * ID 模式提交后 relay 也会调用 {@code selectSnapshots} 回查完整行。
+ *
+ * @author yuan686
+ */
 @Mapper
 public interface ProductDetailMapper extends TenantSnapshotReader<ExampleProductDetail> {
 

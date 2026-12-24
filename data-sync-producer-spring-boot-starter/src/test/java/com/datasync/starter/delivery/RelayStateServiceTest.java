@@ -28,6 +28,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 验证 RelayStateService 的行为。
+ * @author yuan686
+ */
 class RelayStateServiceTest {
 
     private final OutboxStore store = mock(OutboxStore.class);

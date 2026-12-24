@@ -10,7 +10,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
-/** 消费者工厂与必填项校验：位点提交、起始位置、反序列化器由 SDK 固定，不接受覆盖。 */
+/**
+ * 消费者工厂与必填项校验：位点提交、起始位置、反序列化器由 SDK 固定，不接受覆盖。
+ *
+ * @author yuan686
+ */
 public final class ConsumerFactory {
 
     private ConsumerFactory() {

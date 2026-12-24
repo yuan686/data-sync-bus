@@ -36,7 +36,9 @@ import java.util.Map;
 
 /**
  * outbox 写入与按域运行时装配。{@code bus.outbox.enabled=true} 或 {@code bus.enabled=true} 时生效。
- * 本配置不选主：relay 归属交给 Redisson 分片锁（PERF-102）。只写 outbox 时 Redisson 可选。
+ * Relay 通过 Redisson 分片锁竞争分片归属。仅写入 outbox 时可不配置 Redisson。
+ *
+ * @author yuan686
  */
 @AutoConfiguration(afterName = {
         "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration",
@@ -54,7 +56,7 @@ public class OutboxAutoConfiguration {
         return workerId == null ? new SnowflakeIdGenerator() : new SnowflakeIdGenerator(workerId);
     }
 
-    /** starter 自带 Mapper 自动扫描，接入方无需额外 @MapperScan（S-5）。 */
+    /** starter 自带 Mapper 自动扫描，接入方无需额外 @MapperScan。 */
     @Bean
     public MapperScannerConfigurer busMapperScannerConfigurer() {
         MapperScannerConfigurer scanner = new MapperScannerConfigurer();
@@ -67,7 +69,7 @@ public class OutboxAutoConfiguration {
         return new MapperXmlRegistrar(sqlSessionFactory);
     }
 
-    /** 供域工厂创建的非 Bean 组件显式划定事务边界（S-1，TXN-002/003）。 */
+    /** 供域工厂创建的非 Bean 组件显式划定事务边界。 */
     @Bean
     @ConditionalOnMissingBean(TransactionTemplate.class)
     public TransactionTemplate busTransactionTemplate(PlatformTransactionManager transactionManager) {

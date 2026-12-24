@@ -9,6 +9,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * 提供商品详情镜像查询接口。
+ *
+ * @author yuan686
+ */
 @RestController
 @RequestMapping("/api/v1/product-details")
 public class ProductDetailMirrorController {

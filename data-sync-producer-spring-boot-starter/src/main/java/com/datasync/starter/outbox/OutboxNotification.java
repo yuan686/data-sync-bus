@@ -11,7 +11,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 事务提交后唤醒 relay：本域进程内唤醒 + 跨实例经 Redisson 频道广播。
- * 通知只带数据域、不带数据；丢了也不影响正确性，兜底靠 scanIntervalMs 轮询（TXN-103）。
+ * 通知只带数据域、不带数据；丢了也不影响正确性，兜底靠 scanIntervalMs 轮询。
+ *
+ * @author yuan686
  */
 @Slf4j
 public class OutboxNotification implements SmartLifecycle {

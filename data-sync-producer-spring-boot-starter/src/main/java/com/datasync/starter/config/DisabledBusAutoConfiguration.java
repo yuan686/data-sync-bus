@@ -9,7 +9,11 @@ import org.springframework.context.annotation.Bean;
 
 import java.util.Map;
 
-/** 总线与 outbox 都关闭时提供不记录的实现，业务代码可以直接注入，不必判空。 */
+/**
+ * 总线与 outbox 都关闭时提供不记录的实现，业务代码可以直接注入，不必判空。
+ *
+ * @author yuan686
+ */
 @AutoConfiguration(after = OutboxAutoConfiguration.class)
 public class DisabledBusAutoConfiguration {
 

@@ -2,6 +2,11 @@ package com.datasync.example.consumer.common;
 
 import org.springframework.http.HttpStatus;
 
+/**
+ * 示例接口的错误码。
+ *
+ * @author yuan686
+ */
 public enum ErrorCode {
 
     INVALID_ARGUMENT(HttpStatus.BAD_REQUEST),

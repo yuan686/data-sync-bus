@@ -6,11 +6,13 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * 内置雪花 ID 生成器，由本库独立定义。
  *
- * <p>位布局与原发号服务保持一致：时间戳左移 23 位，低位留给机器号与序列号。
- * 清理任务据此从时间反推 ID 下界，因此这个布局不能随意改动。</p>
+ * <p>位布局：时间戳左移 23 位，低 11 位为机器号，再低 12 位为序列号。
+ * 清理与死信重建依赖该布局，因此自定义发号器必须保持时间戳左移 23 位。</p>
  *
- * <p>本实现仅供独立运行或测试使用。接入方若已有发号服务，注册同名 Bean 即可覆盖
- * （配置类上是 {@code @ConditionalOnMissingBean}）。</p>
+ * <p>接入方若已有发号服务，注册 {@link SnowflakeIdGenerator} Bean 即可覆盖默认实现。
+ * 多实例部署时应为每个实例配置唯一 {@code bus.publisher.worker-id}（0~2047）。</p>
+ *
+ * @author yuan686
  */
 public class SnowflakeIdGenerator {
 
@@ -29,17 +31,24 @@ public class SnowflakeIdGenerator {
 
     private volatile long lastTimestamp = -1L;
 
-    /** 默认按进程随机分配机器号，避免多实例共用 workerId=0 必然产生主键冲突；生产应显式配置唯一 worker-id。 */
+    /**
+     * 默认按进程随机分配机器号，避免多实例共用 {@code workerId=0} 产生主键冲突。
+     * 生产环境应显式配置唯一 {@code worker-id}。
+     */
     public SnowflakeIdGenerator() {
         this(UUID.randomUUID().hashCode() & WORKER_ID_MASK);
     }
 
+    /**
+     * @param workerId 机器号，只使用低 11 位
+     */
     public SnowflakeIdGenerator(long workerId) {
         this.workerId = workerId & WORKER_ID_MASK;
     }
 
     /**
-     * @return 下一个全局递增的雪花 ID
+     * @return 下一个雪花 ID
+     * @throws IllegalStateException 系统时钟回退
      */
     public synchronized long nextId() {
         long now = System.currentTimeMillis();

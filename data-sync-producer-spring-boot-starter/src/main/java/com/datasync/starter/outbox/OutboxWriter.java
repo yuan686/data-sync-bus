@@ -18,10 +18,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 事务内写 outbox 的唯一入口：按主键升序锁版本行 → 版本 +1 → INSERT。
+ * 事务内写 outbox 的唯一入口：按主键升序锁版本行，版本 +1，再 INSERT。
  *
- * <p>写入必须处于业务事务中；不在事务中直接拒绝。批量插入分批 ≤1000（PERF-006）。
- * 快照必须在调用本方法前、且已持有版本锁之后取得。</p>
+ * <p>写入必须处于业务事务中；不在事务中直接拒绝。批量插入分批不超过 1000。
+ * PAYLOAD 快照必须在持有版本锁之后取得。ID 模式写入 {@code payload_json={}}。</p>
+ *
+ * <p>内部实现，不属于接入方稳定 API。</p>
+ *
+ * @author yuan686
  */
 public class OutboxWriter {
 

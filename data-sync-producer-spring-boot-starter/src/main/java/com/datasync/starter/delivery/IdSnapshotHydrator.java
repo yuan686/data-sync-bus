@@ -14,10 +14,12 @@ import java.util.Map;
 /**
  * ID 模式在事务提交后、投递 Kafka 前回查对应域的完整快照。
  * PAYLOAD 模式原样返回；DELETE 不回查。
+ *
+ * @author yuan686
  */
 public final class IdSnapshotHydrator {
 
-    /** 回查快照的 IN 上限（PERF-005）。 */
+    /** 回查快照的 IN 上限。 */
     static final int SNAPSHOT_CHUNK = 500;
 
     private final String domain;

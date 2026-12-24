@@ -18,6 +18,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * 验证 DataSyncConsumerAutoConfiguration 的行为。
+ * @author yuan686
+ */
 class DataSyncConsumerAutoConfigurationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()

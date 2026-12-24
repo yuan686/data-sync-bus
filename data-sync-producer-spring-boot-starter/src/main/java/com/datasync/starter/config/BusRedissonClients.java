@@ -13,6 +13,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * 按 Spring Redis 配置创建单机 Redisson。集群、哨兵或接入方已有客户端时不走这里。
+ *
+ * @author yuan686
  */
 final class BusRedissonClients {
 

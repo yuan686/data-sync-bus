@@ -6,7 +6,11 @@ import com.datasync.starter.outbox.OutboxStore;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
-/** bus_outbox 映射，跨租户执行；所有 SQL 在同名 XML 中，参数一律 #{} 绑定。 */
+/**
+ * bus_outbox 映射，跨租户执行；所有 SQL 在同名 XML 中，参数一律 #{} 绑定。
+ *
+ * @author yuan686
+ */
 @Mapper
 @InterceptorIgnore(tenantLine = "true")
 public interface OutboxMapper extends OutboxStore {

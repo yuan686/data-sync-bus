@@ -20,8 +20,13 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 手动建批与进度查询（库 API，HTTP 路径由接入业务服务定义，D-12）。
- * 租户由接入服务从登录上下文取得后传入，不接受客户端传入（SEC-201）。
+ * 创建手动重发批次并查询进度。HTTP 路径由接入业务服务定义。
+ *
+ * <p>租户由接入服务从登录上下文取得后传入，不接受客户端传入。
+ * {@code createManual} 立即建 {@code WAITING} 批次并同步估算 {@code totalCount}，该值只用于进度展示。
+ * {@code nightOnly} 为 true 的批次只在 {@code bus.republish.window-start ~ window-end} 内执行。</p>
+ *
+ * @author yuan686
  */
 public class RepublishService {
 
@@ -33,11 +38,21 @@ public class RepublishService {
     private final String domain;
     private final ZoneId zone;
 
+    /**
+     * 时区使用系统默认值。
+     */
     public RepublishService(RepublishMapper batchMapper, DataDomain<?> dataDomain, SnowflakeIdGenerator ids,
                             String domain) {
         this(batchMapper, dataDomain, ids, domain, ZoneId.systemDefault());
     }
 
+    /**
+     * @param batchMapper 批次回写
+     * @param dataDomain  建批时估算行数
+     * @param ids         批次主键发号
+     * @param domain      本服务所属数据域
+     * @param zone        批次时间使用的时区
+     */
     public RepublishService(RepublishMapper batchMapper, DataDomain<?> dataDomain, SnowflakeIdGenerator ids,
                             String domain, ZoneId zone) {
         this.batchMapper = batchMapper;
@@ -47,6 +62,15 @@ public class RepublishService {
         this.zone = zone;
     }
 
+    /**
+     * 为指定租户创建手动重发批次。
+     *
+     * @param tenantId 登录上下文中的租户 ID，不能为空
+     * @param request  范围、夜间窗口与数据域；不能为空
+     * @return 新建批次的进度视图
+     * @throws BusinessException 租户为空、请求为空、数据域不匹配、范围超过 500 个，
+     *                           或租户级数据域传入了非空 {@code scopeIds}
+     */
     public RepublishBatchView createManual(Long tenantId, RepublishRequest request) {
         if (tenantId == null) {
             throw new BusinessException("租户 ID 不能为空，请从登录上下文获取后再发起重发");
@@ -79,6 +103,15 @@ public class RepublishService {
         return toView(batchMapper.selectById(batch.getId()));
     }
 
+    /**
+     * 查询指定租户下的重发批次进度。批次不存在或不属于该租户时按不存在处理。
+     *
+     * @param tenantId 登录上下文中的租户 ID，不能为空
+     * @param query    批次主键与可选数据域
+     * @return 批次进度视图
+     * @throws BusinessException 租户为空、查询为空或批次 ID 为空、数据域不匹配
+     * @throws NotFoundException 批次不存在或不属于当前租户
+     */
     public RepublishBatchView get(Long tenantId, RepublishQuery query) {
         if (tenantId == null) {
             throw new BusinessException("租户 ID 不能为空，请从登录上下文获取后再查询批次");

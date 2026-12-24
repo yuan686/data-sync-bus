@@ -16,6 +16,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 验证 IdSnapshotHydrator 的行为。
+ * @author yuan686
+ */
 class IdSnapshotHydratorTest {
 
     private final DataDomain<Map<String, Object>> dataDomain = mock(DataDomain.class);

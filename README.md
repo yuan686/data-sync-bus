@@ -2,13 +2,13 @@
 
 主数据下发总线（Spring Boot Starter）。
 
-> 生产者把「业务数据变更的完整快照」在业务事务内写入 outbox，由 starter 内置的有界轮询 relay 按聚合分片投递到 Kafka；消费者订阅 MQ，按聚合版本幂等写入自己的镜像表。
+> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ，按聚合版本幂等写入自己的镜像表。
 
 本仓库不实现任何业务，只把上面这件事封装成可复用的组件，让业务服务不必重复实现 outbox、重试、死信、回填、幂等消费与追平判断。
 
 ## 特性
 
-- **事务内 outbox**：业务写业务表，同一事务内登记变更；starter 在同一事务内生成事件 ID、递增聚合版本、写入完整快照。事务回滚时业务数据与 outbox 一起回滚，不产生消息。
+- **事务内 outbox**：业务写业务表，同一事务内登记变更；starter 在同一事务内生成事件 ID、递增聚合版本。PAYLOAD 写入完整快照；ID 模式只登记主键，提交后由 relay 回查完整快照。事务回滚时业务数据与 outbox 一起回滚，不产生消息。
 - **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，`SELECT ... FOR UPDATE SKIP LOCKED` 领取，`aggregateId` 作为 Kafka key，保证同聚合有序。
 - **有界重试与死信**：可重试失败按指数退避 + 抖动重试；不可重试错误或重试超限进入死信表并保留原 `event_id`，支持人工重放。
 - **分块全量回填**：按「租户 → 范围 → 主键」三级游标分页读取当前快照，批量写 outbox 重发，支持定时/手动批次、速率控制、夜间窗口、背压与失败上限。
@@ -31,7 +31,7 @@
 
 ```
 data-sync-bus/
-├── data-sync-common/                             共享契约：MessageEnvelope（v2/v3）、Operation、ChangeSource、PayloadMode、EnvelopeCodec、重发 DTO
+├── data-sync-common/                             共享契约：MessageEnvelope（v2）、Operation、ChangeSource、PayloadMode、EnvelopeCodec、重发 DTO
 ├── data-sync-producer-spring-boot-starter/       生产端 Starter：事务内 outbox、relay 投递、死信重放、全量回填、清理、监控（自动装配）
 ├── data-sync-consumer-spring-boot-starter/       消费端 Starter：订阅、镜像表幂等写入、追平、建表补列、状态与指标（自动装配）
 └── data-sync-example/                            生产者示例与消费者示例，不发布

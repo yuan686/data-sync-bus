@@ -15,7 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** 商品详情写方法内先落业务表，再在同一事务内按 ID 模式登记主键。 */
+/**
+ * 商品详情写方法内先落业务表，再在同一事务内按 ID 模式登记主键。
+ *
+ * @author yuan686
+ */
 @Service
 public class ProductDetailService {
 

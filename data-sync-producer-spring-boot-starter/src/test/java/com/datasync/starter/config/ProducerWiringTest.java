@@ -32,7 +32,10 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 按 AutoConfiguration.imports 实际登记的配置装配，验证接入方看到的启动结果。 */
+/**
+ * 按 AutoConfiguration.imports 实际登记的配置装配，验证接入方看到的启动结果。
+ * @author yuan686
+ */
 class ProducerWiringTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()

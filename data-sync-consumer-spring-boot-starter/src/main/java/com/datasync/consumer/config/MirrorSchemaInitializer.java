@@ -17,6 +17,8 @@ import java.util.stream.Collectors;
 /**
  * 按建表脚本初始化：缺表则创建，已有表则补齐缺失的列和索引。不删表、不删列、不改已有列。
  * 脚本要求每列、每个索引各占一行，名称用反引号。
+ *
+ * @author yuan686
  */
 @Slf4j
 final class MirrorSchemaInitializer {

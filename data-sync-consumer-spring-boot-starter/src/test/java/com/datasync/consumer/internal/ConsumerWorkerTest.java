@@ -31,6 +31,10 @@ import java.util.stream.LongStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 ConsumerWorker 的行为。
+ * @author yuan686
+ */
 class ConsumerWorkerTest {
 
     private static final TopicPartition TP = new TopicPartition("bus.v1.property", 0);

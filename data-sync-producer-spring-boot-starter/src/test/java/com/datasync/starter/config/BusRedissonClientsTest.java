@@ -6,6 +6,10 @@ import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 BusRedissonClients 的行为。
+ * @author yuan686
+ */
 class BusRedissonClientsTest {
 
     @Test

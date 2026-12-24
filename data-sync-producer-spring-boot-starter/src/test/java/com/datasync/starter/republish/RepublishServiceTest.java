@@ -14,6 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/**
+ * 验证 RepublishService 的行为。
+ * @author yuan686
+ */
 class RepublishServiceTest {
 
     private final RepublishMapper mapper = mock(RepublishMapper.class);

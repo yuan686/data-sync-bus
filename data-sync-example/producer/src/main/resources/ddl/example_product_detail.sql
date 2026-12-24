@@ -1,9 +1,10 @@
+-- 作者：yuan686
 CREATE TABLE IF NOT EXISTS `example_product_detail` (
   `id` bigint NOT NULL COMMENT '详情ID',
   `tenant_id` bigint NOT NULL COMMENT '租户ID',
   `product_id` bigint NOT NULL COMMENT '商品ID',
   `title` varchar(128) DEFAULT NULL COMMENT '详情标题',
-  `content` text COMMENT '详情正文，体积较大，总线只投递主键',
+  `content` text COMMENT '详情正文。本域走 ID 模式：事务内只登记主键，Kafka 仍投递完整快照',
   `changed_at` datetime(3) DEFAULT CURRENT_TIMESTAMP(3) COMMENT '业务修改时间',
   `is_deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除',
   `created_by` bigint DEFAULT NULL COMMENT '创建人',

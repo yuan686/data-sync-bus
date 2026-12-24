@@ -9,13 +9,16 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * 一条变更，即一条总线消息的整行快照。字段全部 final，构造后不可改写。
+ * 一条变更，即一条总线消息解析后的整行快照。字段全部 final，构造后不可改写。
  *
- * <p>v2 起幂等键为 {@link #eventId}，顺序控制用 {@link #aggregateVersion}；
- * rowHash 仅作观测（D-05），不参与任何覆盖条件。读取 v1 消息时 aggregateVersion=0，
- * 按存量消息消费完处理（D-01）。</p>
+ * <p>消费端幂等与乱序保护使用 {@link #aggregateVersion}：只有消息版本不小于镜像表已存版本时才覆盖。
+ * {@link #eventId} 是事件稳定身份，用于日志与排查，不作为写入去重键。
+ * {@link #rowHash} 为历史字段，当前构造路径固定为空，不参与覆盖条件。
+ * 读取缺少版本的旧消息时 {@code aggregateVersion=0}。</p>
  *
  * @param <P> 整行内容
+ *
+ * @author yuan686
  */
 public class Change<P> {
 
@@ -60,7 +63,16 @@ public class Change<P> {
         this.removed = removed;
     }
 
-    /** 由消息信封构造，缺 eventId/aggregateId/tenantId/op 视为毒消息。 */
+    /**
+     * 由消息信封构造。缺 {@code eventId}/{@code aggregateId}/{@code tenantId}/{@code op} 视为毒消息。
+     *
+     * @param message      已解析信封
+     * @param emptyPayload DELETE 且 payload 为空时用于占位的空对象工厂
+     * @param deletedFlag  从快照读取逻辑删除标记
+     * @param <P>          整行内容
+     * @return 不可变变更
+     * @throws IllegalArgumentException 必填字段缺失
+     */
     public static <P> Change<P> of(MessageEnvelope<P> message, Supplier<P> emptyPayload,
                                    Function<P, Integer> deletedFlag) {
         require(message.getEventId(), "eventId");
@@ -80,7 +92,13 @@ public class Change<P> {
                 message.getOccurredAt(), payload, deleted, removed);
     }
 
-    /** 回查成功后带上整行；其余字段不变。 */
+    /**
+     * 回查成功后带上整行；其余字段不变。仅消费端 ID 模式路径使用。
+     *
+     * @param loaded      回查到的整行
+     * @param deletedFlag 从快照读取逻辑删除标记
+     * @return 带完整快照的新实例
+     */
     public Change<P> withPayload(P loaded, Function<P, Integer> deletedFlag) {
         boolean deleted = removed || (loaded != null && Integer.valueOf(1).equals(deletedFlag.apply(loaded)));
         return new Change<>(eventId, id, tenantId, aggregateVersion, op, source, rowHash, occurredAt, loaded,
@@ -93,47 +111,57 @@ public class Change<P> {
         }
     }
 
+    /** @return 事件稳定身份，用于日志与排查，不作为写入去重键 */
     public String getEventId() {
         return eventId;
     }
 
+    /** @return 聚合主键 */
     public Long getId() {
         return id;
     }
 
+    /** @return 租户 ID */
     public Long getTenantId() {
         return tenantId;
     }
 
+    /** @return 该聚合的事务内递增版本，幂等与乱序保护使用本值 */
     public long getAggregateVersion() {
         return aggregateVersion;
     }
 
+    /** @return 操作类型 */
     public Operation getOp() {
         return op;
     }
 
+    /** @return 消息来源，仅用于监控与排查 */
     public ChangeSource getSource() {
         return source;
     }
 
-    /** 仅观测，不参与覆盖条件（D-05）。 */
+    /** 历史观测字段。当前解析路径固定返回 {@code null}，不参与覆盖条件。 */
     public String getRowHash() {
         return rowHash;
     }
 
+    /** @return 事件写入时间 */
     public OffsetDateTime getOccurredAt() {
         return occurredAt;
     }
 
+    /** @return 整行快照；消费端 ID 模式回查前可能为空 */
     public P getPayload() {
         return payload;
     }
 
+    /** @return 本条变更写入后镜像行应视为已删除 */
     public boolean isDeleted() {
         return deleted;
     }
 
+    /** @return 本条消息的操作类型是 {@link Operation#DELETE} */
     public boolean isRemoved() {
         return removed;
     }

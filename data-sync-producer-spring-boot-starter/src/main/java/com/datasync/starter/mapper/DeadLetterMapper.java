@@ -9,7 +9,11 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** bus_dead_letter 映射，跨租户执行。 */
+/**
+ * bus_dead_letter 映射，跨租户执行。
+ *
+ * @author yuan686
+ */
 @Mapper
 @InterceptorIgnore(tenantLine = "true")
 public interface DeadLetterMapper extends BaseMapper<DeadLetter> {

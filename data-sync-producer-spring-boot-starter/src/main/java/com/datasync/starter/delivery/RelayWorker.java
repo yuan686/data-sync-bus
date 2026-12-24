@@ -19,9 +19,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 
 /**
- * 有界轮询 relay：每个分片一个工作线程，用 Redisson 分片锁竞争归属（PERF-102），
+ * 有界轮询 relay：每个分片一个工作线程，用 Redisson 分片锁竞争归属，
  * 领取按 SKIP LOCKED + 聚合版本顺序，发送结果分类推进状态，毒消息进死信不阻塞队列头。
  * 分片锁靠 Redisson 看门狗；行租约靠 leaseMs + 续租 + renewStaleMs。
+ *
+ * <p>内部实现，不属于接入方稳定 API。</p>
+ *
+ * @author yuan686
  */
 @Slf4j
 public class RelayWorker implements SmartLifecycle {
@@ -150,7 +154,7 @@ public class RelayWorker implements SmartLifecycle {
         RLock lock = redisson.getLock(lockKey.apply(shard));
         while (running) {
             try {
-                // leaseTime=-1 启用 Redisson 看门狗自动续期（D-04），与行租约分开
+                // leaseTime=-1 启用 Redisson 看门狗自动续期，与行租约分开
                 if (!lock.tryLock(0, -1, TimeUnit.MILLISECONDS)) {
                     idleWait();
                     continue;

@@ -12,7 +12,12 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * ID 模式写库前批量回查整行。DELETE 不 load。缺行或 loader 失败抛错，不得用空 payload 写库。
+ * 消费端 ID 模式写库前批量回查整行。DELETE 不 load。缺行或 loader 失败抛错，不得用空 payload 写库。
+ *
+ * <p>默认 PAYLOAD 路径只校验非 DELETE 消息必须带 payload，不调用 {@code SnapshotLoader}。
+ * 当前生产端投递的是完整快照，正常接入走 PAYLOAD。</p>
+ *
+ * @author yuan686
  */
 public final class SnapshotFiller<P> {
 

@@ -1,7 +1,8 @@
+-- 作者：yuan686
 -- ============================================================================
 -- bus_aggregate_version：同聚合事务内版本计数器
--- 用途：写 outbox 前按主键升序占位并 FOR UPDATE 锁行，再 version = version + 1（D-03、D-16）
--- 回滚（需 D-10 授权）：DROP TABLE `bus_aggregate_version`;
+-- 用途：写 outbox 前按主键升序占位并 FOR UPDATE 锁行，再 version = version + 1
+-- 回滚（需运维授权）：DROP TABLE `bus_aggregate_version`;
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `bus_aggregate_version` (

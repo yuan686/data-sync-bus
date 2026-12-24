@@ -15,6 +15,8 @@ import java.util.stream.Collectors;
 /**
  * 生产端总线表：缺表则按 classpath 内 CREATE 脚本创建，已有表跳过。不改已有表。
  * 默认不执行，由 {@code bus.schema-update=true} 打开。
+ *
+ * @author yuan686
  */
 @Slf4j
 final class ProducerSchemaInitializer {

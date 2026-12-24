@@ -11,6 +11,10 @@ import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/**
+ * 验证 TenantDataDomain 的行为。
+ * @author yuan686
+ */
 class TenantDataDomainTest {
 
     @Test

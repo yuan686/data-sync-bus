@@ -8,7 +8,11 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** bus_aggregate_version：同聚合事务内版本计数器。 */
+/**
+ * bus_aggregate_version：同聚合事务内版本计数器。
+ *
+ * @author yuan686
+ */
 @Data
 @TableName("bus_aggregate_version")
 public class AggregateVersion {

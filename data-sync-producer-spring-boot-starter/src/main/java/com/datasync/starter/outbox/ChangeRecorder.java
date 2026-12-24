@@ -20,11 +20,19 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * 事务内记录聚合变更。同一事务同一 {@code (domain, aggregate_id, source)} 在 beforeCommit 合并为一条 outbox。
+ * 事务内记录聚合变更。同一事务同一 {@code (domain, aggregate_id, source)} 在 {@code beforeCommit} 合并为一条 outbox。
  *
- * <p>业务优先用 {@link ChangePublisher}；已有现成快照时直接用本类显式传 snapshot。
- * PAYLOAD 的 loader 重载在锁版本之后调用；ID 模式 beforeCommit 不读快照，提交后由 relay 回查。
- * 总线关闭时写入器为空，record 直接返回。</p>
+ * <p>业务优先用 {@link ChangePublisher}。已有现成快照、不想再查库时直接用本类。
+ * PAYLOAD 的 loader 重载在锁版本之后调用；ID 模式 {@code beforeCommit} 不读快照，提交后由 relay 回查。
+ * 总线关闭时写入器为空，{@code record} 直接返回。</p>
+ *
+ * <p>合并规则：同一事务同一聚合的多次登记合并操作类型。最后一次为 {@link Operation#DELETE} 则为删除，
+ * 否则含 {@link Operation#CREATE} 为新增，其余为修改。同一事务同一聚合的 {@code tenantId} 必须一致。</p>
+ *
+ * <p>必须处于真实事务内。loader 必须只读、同数据源、无远程调用。
+ * ID 模式下即使传入 snapshot，事务内也不会把它写入 outbox。</p>
+ *
+ * @author yuan686
  */
 public class ChangeRecorder {
 
@@ -37,11 +45,23 @@ public class ChangeRecorder {
     private final PayloadMode payloadMode;
     private final Object txKey = new Object();
 
+    /**
+     * 默认 PAYLOAD 模式，按主键发布时不绑定 {@link DataDomain}。
+     */
     public ChangeRecorder(OutboxWriter writer, OutboxNotification notification, String domain, String subject,
                           int maxMessageBytes) {
         this(writer, notification, domain, subject, maxMessageBytes, null, PayloadMode.PAYLOAD);
     }
 
+    /**
+     * @param writer           事务内写 outbox；为空时本实例不记录
+     * @param notification     提交后唤醒 relay
+     * @param domain           数据域
+     * @param subject          告警与异常文案中的业务对象名
+     * @param maxMessageBytes  快照字节上限
+     * @param dataDomain       PAYLOAD 按主键发布时读取快照；ID 模式事务内不调用
+     * @param payloadMode      该域投递模式；空视为 PAYLOAD
+     */
     public ChangeRecorder(OutboxWriter writer, OutboxNotification notification, String domain, String subject,
                           int maxMessageBytes, DataDomain<?> dataDomain, PayloadMode payloadMode) {
         this.writer = writer;
@@ -53,21 +73,39 @@ public class ChangeRecorder {
         this.payloadMode = payloadMode == null ? PayloadMode.PAYLOAD : payloadMode;
     }
 
-    /** 总线关闭或域未配置时使用，record 直接返回。 */
+    /**
+     * 总线关闭或域未配置时使用，{@code record} 直接返回。
+     *
+     * @return 不记录任何变更的实例
+     */
     public static ChangeRecorder disabled() {
         return new ChangeRecorder(null, null, null, null, 0);
     }
 
+    /**
+     * @return 总线开启且该域已配置时为 {@code true}
+     */
     public boolean isEnabled() {
         return writer != null;
     }
 
-    /** ID 模式只登记主键，事务内不读完整快照。 */
+    /**
+     * @return 该域为 ID 模式时为 {@code true}，事务内只登记主键
+     */
     public boolean idMode() {
         return payloadMode.idMode();
     }
 
-    /** 显式传快照。ID 模式下事务内不把 snapshot 写入 outbox，提交后由 relay 再读完整行。 */
+    /**
+     * 显式传入快照。PAYLOAD 模式把该快照写入 outbox；ID 模式只保留主键，提交后由 relay 再读完整行。
+     *
+     * @param tenantId    租户 ID
+     * @param aggregateId 聚合主键
+     * @param op          操作类型
+     * @param snapshot    当前整行快照，不能为空
+     * @throws BusinessException     参数为空，或 PAYLOAD 快照超过 {@code bus.publisher.max-message-bytes}
+     * @throws IllegalStateException 当前线程没有真实事务
+     */
     public void record(Long tenantId, Long aggregateId, Operation op, Object snapshot) {
         if (writer == null) {
             return;
@@ -81,7 +119,17 @@ public class ChangeRecorder {
         enqueue(tenantId, aggregateId, op, snapshot, null, false);
     }
 
-    /** 事务内 loader 重载：锁版本后再调用 loader。loader 必须只读、同数据源、无远程调用。 */
+    /**
+     * 事务内 loader 重载：锁版本后再调用 loader。loader 必须只读、同数据源、无远程调用。
+     *
+     * @param tenantId    租户 ID
+     * @param aggregateId 聚合主键
+     * @param op          操作类型
+     * @param loader      按主键读取当前快照；返回空视为查不到
+     * @param <P>         快照类型
+     * @throws BusinessException     参数为空，或锁版本后 loader 未返回快照
+     * @throws IllegalStateException 当前线程没有真实事务
+     */
     public <P> void record(Long tenantId, Long aggregateId, Operation op, Function<Long, P> loader) {
         if (writer == null) {
             return;
@@ -94,7 +142,16 @@ public class ChangeRecorder {
         enqueue(tenantId, aggregateId, op, null, loader, false);
     }
 
-    /** 批量：同事务一次传入 Map。 */
+    /**
+     * 批量登记：同事务一次传入主键到快照的映射。空映射直接忽略。
+     *
+     * @param tenantId  租户 ID
+     * @param snapshots 主键到当前整行快照；键和值都不能为空
+     * @param op        操作类型
+     * @param <P>       快照类型
+     * @throws BusinessException     参数为空，或快照超过大小上限
+     * @throws IllegalStateException 当前线程没有真实事务
+     */
     public <P> void record(Long tenantId, Map<Long, P> snapshots, Operation op) {
         if (writer == null || snapshots == null || snapshots.isEmpty()) {
             return;
@@ -113,7 +170,16 @@ public class ChangeRecorder {
         });
     }
 
-    /** publish 路径：提交前锁版本。PAYLOAD 再读最终快照；ID 只写主键占位。 */
+    /**
+     * {@link ChangePublisher} 使用的按主键登记路径：提交前锁版本。
+     * PAYLOAD 再读最终快照；ID 只写主键占位。业务代码通常不要直接调用。
+     *
+     * @param tenantId 租户 ID
+     * @param ids      聚合主键
+     * @param op       操作类型
+     * @throws BusinessException     参数为空
+     * @throws IllegalStateException 当前线程没有真实事务
+     */
     public void recordReload(Long tenantId, Collection<Long> ids, Operation op) {
         if (writer == null || ids == null || ids.isEmpty()) {
             return;

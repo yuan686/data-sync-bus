@@ -6,8 +6,10 @@ import com.datasync.starter.outbox.OutboxStore;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 定期刷新 outbox 指标并对关键失败路径告警（OBS-001），关键字「总线告警」。
- * 告警阈值全部来自配置（D-09），不声称标准值。
+ * 定期刷新 outbox 指标并对关键失败路径告警，关键字「总线告警」。
+ * 告警阈值全部来自配置，不声称标准值。
+ *
+ * @author yuan686
  */
 @Slf4j
 public class DeliveryMonitor {

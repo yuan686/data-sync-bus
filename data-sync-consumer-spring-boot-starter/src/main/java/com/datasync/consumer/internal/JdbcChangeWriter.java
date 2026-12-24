@@ -17,12 +17,14 @@ import java.util.stream.Collectors;
 /**
  * 通用 JDBC 写入：按主键整行 UPSERT，删除只置 is_deleted=1。
  *
- * <p>只有消息的 aggregate_version 不小于已存版本时才更新（D-05），重复投递与旧消息重放不会覆盖新数据。
+ * <p>只有消息的 aggregate_version 不小于已存版本时才更新，重复投递与旧消息重放不会覆盖新数据。
  * 版本相等代表同一事件，或没有版本号的 v1 消息。
  * 同批同一主键以最大版本为准；若最大版本是 DELETE，先落下同批最后一条非删除快照，再置删除。</p>
  *
  * @param <P> 整行内容
  * @param <C> 变更
+ *
+ * @author yuan686
  */
 public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C> {
 

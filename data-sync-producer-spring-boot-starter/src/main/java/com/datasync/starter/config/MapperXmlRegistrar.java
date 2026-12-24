@@ -13,6 +13,8 @@ import java.net.URL;
  *
  * <p>不依赖 {@code mapper-locations}：可执行包里的通配符通常扫不到依赖 jar，
  * 也扫不到多层包路径。用接口自身的 ClassLoader 定位资源，可以稳定工作。</p>
+ *
+ * @author yuan686
  */
 public final class MapperXmlRegistrar {
 

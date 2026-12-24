@@ -23,12 +23,14 @@ import java.util.Set;
 /**
  * 回填单页写入：同一事务内锁版本、写 outbox（source=REPUBLISH, op=SNAPSHOT）并推进游标。
  * PAYLOAD 再读快照；ID 只登记主键，完整快照由 relay 在投递前回查。正确性靠版本行锁；{@link RealtimeOverrideTracker} 只做本进程减载。
+ *
+ * @author yuan686
  */
 public class BackfillPageWriter {
 
-    /** 单事务内跳过空租户/空范围的上限，避免无界循环（TXN-004）。 */
+    /** 单事务内跳过空租户/空范围的上限，避免无界循环。 */
     static final int MAX_EMPTY_STEPS = 1000;
-    /** 回查快照的 IN 上限（PERF-005）。 */
+    /** 回查快照的 IN 上限。 */
     private static final int SNAPSHOT_CHUNK = 500;
 
     private final OutboxWriter outboxWriter;
@@ -59,7 +61,7 @@ public class BackfillPageWriter {
     public record PageResult(int written, boolean finished) {
     }
 
-    /** outbox 写入与游标推进同事务（TXN-002）；非 Bean 场景用显式 TransactionTemplate。 */
+    /** outbox 写入与游标推进同事务；非 Bean 场景用显式 TransactionTemplate。 */
     public PageResult writePage(RepublishBatch batch, DataDomain<?> dataDomain, int limit, List<Long> scope) {
         if (tx == null) {
             return doWritePage(batch, dataDomain, limit, scope);

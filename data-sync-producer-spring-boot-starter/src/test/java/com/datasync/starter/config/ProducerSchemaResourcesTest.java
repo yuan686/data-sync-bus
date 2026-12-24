@@ -8,6 +8,10 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 ProducerSchemaResources 的行为。
+ * @author yuan686
+ */
 class ProducerSchemaResourcesTest {
 
     @Test

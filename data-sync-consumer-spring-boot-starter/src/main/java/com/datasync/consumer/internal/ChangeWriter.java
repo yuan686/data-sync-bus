@@ -12,6 +12,8 @@ import java.util.List;
  * 消费线程没有登录上下文，租户一律用变更里的 tenantId。</p>
  *
  * @param <C> 变更
+ *
+ * @author yuan686
  */
 public interface ChangeWriter<C extends Change<?>> {
 

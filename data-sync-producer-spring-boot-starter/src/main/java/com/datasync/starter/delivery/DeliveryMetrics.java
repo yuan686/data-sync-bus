@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * 投递可观测：核心是 outbox lag（最老未投递事件年龄）+ 未投递行数 + 死信量，
  * 另计 sent/retry 速率。没有 MeterRegistry 时只保留空实现，便于轻量构造与测试。
+ *
+ * @author yuan686
  */
 public class DeliveryMetrics {
 

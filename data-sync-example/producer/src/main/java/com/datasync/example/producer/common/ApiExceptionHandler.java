@@ -13,6 +13,11 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+/**
+ * 将接口异常转换为统一响应。
+ *
+ * @author yuan686
+ */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 

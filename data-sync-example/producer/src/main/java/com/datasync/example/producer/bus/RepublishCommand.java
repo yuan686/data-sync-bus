@@ -6,6 +6,11 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
+/**
+ * 示例重发接口的请求参数。
+ *
+ * @author yuan686
+ */
 public record RepublishCommand(
         @NotNull Long tenantId,
         String domain,

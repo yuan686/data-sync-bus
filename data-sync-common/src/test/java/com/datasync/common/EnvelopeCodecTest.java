@@ -10,6 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 EnvelopeCodec 的行为。
+ * @author yuan686
+ */
 class EnvelopeCodecTest {
 
     @Test

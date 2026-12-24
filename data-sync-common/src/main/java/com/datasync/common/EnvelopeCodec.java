@@ -16,6 +16,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  *
  * <p>关闭 FAIL_ON_UNKNOWN_PROPERTIES 使 v2 消费者能读取在途 v1 消息里的
  * seq/rowHash 旧字段（存在但忽略）。</p>
+ *
+ * @author yuan686
  */
 public final class EnvelopeCodec {
 
@@ -29,10 +31,26 @@ public final class EnvelopeCodec {
     private EnvelopeCodec() {
     }
 
+    /**
+     * 把信封序列化为 Kafka 消息体。
+     *
+     * @param envelope 待发送信封，调用方保证非空
+     * @return JSON 文本
+     * @throws IllegalArgumentException 序列化失败
+     */
     public static String write(MessageEnvelope<?> envelope) {
         return writeValue(envelope, "消息序列化失败 eventId=" + envelope.getEventId());
     }
 
+    /**
+     * 把 Kafka 消息体解析为信封。
+     *
+     * @param json        消息 JSON
+     * @param payloadType 快照类型
+     * @param <P>         快照类型
+     * @return 解析后的信封
+     * @throws IllegalArgumentException JSON 无法解析
+     */
     public static <P> MessageEnvelope<P> read(String json, Class<P> payloadType) {
         JavaType type = MAPPER.getTypeFactory().constructParametricType(MessageEnvelope.class, payloadType);
         try {
@@ -42,12 +60,28 @@ public final class EnvelopeCodec {
         }
     }
 
-    /** 事务内把业务快照序列化为 outbox 的 payload_json；与信封共用同一套稳定序列化配置。 */
+    /**
+     * 事务内或回查后把业务快照序列化为 outbox 的 {@code payload_json}。
+     * 与信封共用同一套稳定序列化配置。
+     *
+     * @param payload 快照对象
+     * @return JSON 文本
+     * @throws IllegalArgumentException 序列化失败
+     */
     public static String writePayload(Object payload) {
         return writeValue(payload, "快照序列化失败");
     }
 
-    /** 投递时把 payload_json 反序列化为快照，不回查业务表。 */
+    /**
+     * 把 outbox / 死信中的 {@code payload_json} 反序列化为快照。
+     * 本方法只做内存转换。ID 模式须先由生产端 relay 回查并把完整快照写回 {@code payload_json}。
+     *
+     * @param json        快照 JSON；为空时返回 {@code null}
+     * @param payloadType 快照类型
+     * @param <P>         快照类型
+     * @return 快照对象
+     * @throws IllegalArgumentException JSON 无法解析
+     */
     public static <P> P readPayload(String json, Class<P> payloadType) {
         if (json == null) {
             return null;

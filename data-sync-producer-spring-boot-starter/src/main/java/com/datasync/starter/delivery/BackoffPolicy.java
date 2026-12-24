@@ -3,8 +3,10 @@ package com.datasync.starter.delivery;
 import java.util.function.DoubleSupplier;
 
 /**
- * 有界指数退避：min(base * 2^(attempts-1), max) ± jitter（D-09，参数全部可配置）。
+ * 有界指数退避：min(base * 2^(attempts-1), max) ± jitter（参数全部可配置）。
  * 默认 jitter 取 [-1,1) 均匀；测试可注入固定 jitter 源使结果确定。
+ *
+ * @author yuan686
  */
 public class BackoffPolicy {
 

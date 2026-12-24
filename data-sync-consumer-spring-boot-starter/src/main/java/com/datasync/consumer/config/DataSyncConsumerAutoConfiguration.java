@@ -16,7 +16,11 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
-/** 消费端装配。引入依赖后不会自动消费，只有 {@code domains.{domain}.enabled=true} 的域才启动线程。 */
+/**
+ * 消费端装配。引入依赖后不会自动消费，只有 {@code domains.{domain}.enabled=true} 的域才启动线程。
+ *
+ * @author yuan686
+ */
 @AutoConfiguration(afterName = "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration")
 @EnableConfigurationProperties(DataSyncConsumerProperties.class)
 public class DataSyncConsumerAutoConfiguration {

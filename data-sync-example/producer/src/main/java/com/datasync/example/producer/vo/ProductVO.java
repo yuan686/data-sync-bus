@@ -5,6 +5,11 @@ import com.datasync.example.producer.entity.ProductEntity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * 商品查询结果。
+ *
+ * @author yuan686
+ */
 public record ProductVO(
         Long id,
         Long tenantId,

@@ -16,7 +16,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/** 手动重发：按数据域建批并查询进度。批量请求会为每个域各建一个批次。 */
+/**
+ * 手动重发：按数据域建批并查询进度。批量请求会为每个域各建一个批次。
+ *
+ * @author yuan686
+ */
 @Service
 public class ManualRepublishService {
 

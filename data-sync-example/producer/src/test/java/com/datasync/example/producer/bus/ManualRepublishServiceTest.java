@@ -24,6 +24,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 验证 ManualRepublishService 的行为。
+ * @author yuan686
+ */
 class ManualRepublishServiceTest {
 
     private final RepublishService productRepublish = mock(RepublishService.class);

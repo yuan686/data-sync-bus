@@ -7,7 +7,10 @@ import javax.sql.DataSource;
 import java.sql.DriverManager;
 import java.util.Set;
 
-/** 只连本机 127.0.0.1:3306 的专用测试库。账号密码来自环境变量或系统属性。 */
+/**
+ * 只连本机 127.0.0.1:3306 的专用测试库。账号密码来自环境变量或系统属性。
+ * @author yuan686
+ */
 public final class LocalMysql {
 
     public static final String CONSUMER_DB = "dsb_test_consumer";

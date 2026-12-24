@@ -7,6 +7,11 @@ import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 
+/**
+ * 商品新增或修改请求。
+ *
+ * @author yuan686
+ */
 public record ProductWriteRequest(
         @NotNull Long id,
         @NotNull Long tenantId,

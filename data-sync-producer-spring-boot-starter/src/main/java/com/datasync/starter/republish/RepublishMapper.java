@@ -8,7 +8,11 @@ import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDateTime;
 
-/** bus_republish_batch 映射。游标推进与 written_count 累加在同一 UPDATE，避免字符串拼接 SQL。 */
+/**
+ * bus_republish_batch 映射。游标推进与 written_count 累加在同一 UPDATE，避免字符串拼接 SQL。
+ *
+ * @author yuan686
+ */
 @Mapper
 @InterceptorIgnore(tenantLine = "true")
 public interface RepublishMapper extends BaseMapper<RepublishBatch> {

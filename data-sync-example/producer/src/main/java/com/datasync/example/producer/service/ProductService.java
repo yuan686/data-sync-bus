@@ -15,7 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** 业务写方法内先落业务表，再在同一事务内登记总线变更。 */
+/**
+ * 商品业务写入。写方法标注真实事务：先落业务表，再在同一事务内调用 {@code ChangePublisher}。
+ * 本域为 PAYLOAD，starter 会在提交前按主键读取最终快照。
+ *
+ * @author yuan686
+ */
 @Service
 public class ProductService {
 

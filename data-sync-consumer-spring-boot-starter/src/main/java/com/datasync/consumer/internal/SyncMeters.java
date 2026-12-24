@@ -13,7 +13,11 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-/** 注册同步指标。前缀由各域 sdk 决定，例如 {@code base.house.sync}。 */
+/**
+ * 注册同步指标。前缀为 {@code data-sync.consumer.{domain}}。
+ *
+ * @author yuan686
+ */
 public final class SyncMeters {
 
     private SyncMeters() {

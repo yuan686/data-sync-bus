@@ -13,7 +13,13 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * bus_outbox：事务内完整事件快照 + relay 领取/重试/死信状态。
+ * {@code bus_outbox} 行：事务内登记的事件与 relay 领取、重试、死信状态。
+ *
+ * <p>PAYLOAD 模式 {@code payloadJson} 为完整快照，{@code schemaVersion=2}。
+ * ID 模式事务内 {@code payloadJson={}}、{@code schemaVersion=3}，relay 投递前回查完整快照。
+ * 非数据库列 {@code envelope}/{@code encodedValue} 只在本轮发送期间使用。</p>
+ *
+ * @author yuan686
  */
 @Data
 @TableName("bus_outbox")
@@ -39,6 +45,7 @@ public class OutboxEntry {
     private String source;
     @TableField("payload_json")
     private String payloadJson;
+    /** outbox 模式版本：PAYLOAD=2；ID=3 表示待回查。Kafka 信封固定为 2。 */
     @TableField("schema_version")
     private Integer schemaVersion;
     @TableField("trace_id")
@@ -74,14 +81,17 @@ public class OutboxEntry {
     @TableField(exist = false)
     private String encodedValue;
 
+    /** @return 操作类型；{@code op} 为空时返回 {@code null} */
     public Operation operation() {
         return Operation.of(op);
     }
 
+    /** @return 消息来源；{@code source} 为空时返回 {@code null} */
     public ChangeSource changeSource() {
         return ChangeSource.of(source);
     }
 
+    /** @return 投递状态；{@code status} 为空时返回 {@code null} */
     public OutboxStatus status() {
         return status == null ? null : OutboxStatus.of(status);
     }

@@ -12,7 +12,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/** bus_aggregate_version：事务内同聚合版本递增（D-03）。加锁前主键必须去重并升序（D-22）。 */
+/**
+ * bus_aggregate_version：事务内同聚合版本递增。加锁前主键必须去重并升序。
+ *
+ * @author yuan686
+ */
 @Mapper
 @InterceptorIgnore(tenantLine = "true")
 public interface AggregateVersionMapper {
@@ -42,7 +46,7 @@ public interface AggregateVersionMapper {
 
     /**
      * 按主键升序占位并 FOR UPDATE，再递增。调用方必须处于业务事务中。
-     * IN 按 chunkSize 分批（PERF-005）。
+     * IN 按 chunkSize 分批。
      */
     default void lockVersions(String domain, Collection<Long> aggregateIds, LongSupplier idGenerator, int chunkSize) {
         List<Long> ordered = ordered(aggregateIds);

@@ -1,3 +1,4 @@
+-- 作者：yuan686
 CREATE TABLE IF NOT EXISTS `example_product` (
   `id` bigint NOT NULL COMMENT '商品ID',
   `tenant_id` bigint NOT NULL COMMENT '租户ID',

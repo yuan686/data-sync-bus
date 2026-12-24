@@ -14,39 +14,63 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 总线配置，前缀 {@code bus}。所有阈值均为可配置默认值，按 SLO 上线前回填（D-09）。
+ * 总线配置，前缀 {@code bus}。所有阈值均为可配置默认值，上线前请按自身 SLO 评估。
  *
  * <p>两级开关：{@code bus.outbox.enabled=true} 只装配写入；{@code bus.enabled=true} 额外装配
  * relay、回填、清理与监控。单域用 {@code bus.domain}，多域用 {@code bus.domains}（互斥）。</p>
+ *
+ * @author yuan686
  */
 @Data
 @ConfigurationProperties(prefix = "bus")
 public class SyncProperties {
 
+    /** 完整模式总开关。默认 {@code false}。 */
     private boolean enabled = false;
+    /** 单域域名。与 {@link #domains} 互斥；开启任一模式后必须配置其一。 */
     private String domain;
+    /** 多域域名列表。与 {@link #domain} 互斥。 */
     private List<String> domains;
+    /** 写入消息信封的 {@code producer} 字段。默认取 {@code spring.application.name}。 */
     private String producer;
+    /** 指标前缀。默认 {@code bus}。 */
     private String metricsPrefix = "bus";
-    /** 启动时创建缺失的生产端总线表。已有表跳过，不补列不补索引。默认 false。 */
+    /** 启动时创建缺失的生产端总线表。已有表跳过，不补列不补索引。默认 {@code false}。 */
     private boolean schemaUpdate = false;
-    /** 单域默认投递模式。 */
+    /** 单域默认投递模式：{@code PAYLOAD} 或 {@code ID}。默认 {@code PAYLOAD}。 */
     private String payloadMode = "PAYLOAD";
-    /** 多域按域覆盖 payload-mode。 */
+    /** 多域按域覆盖 {@code payload-mode}。 */
     private Map<String, String> domainPayloadModes = new LinkedHashMap<>();
 
+    /** 只写 outbox 模式开关。 */
     private Outbox outbox = new Outbox();
+    /** Kafka 连接与覆盖项。 */
     private Kafka kafka = new Kafka();
+    /** Relay 领取、租约、重试与告警参数。 */
     private Publisher publisher = new Publisher();
+    /** 全量回填参数。 */
     private Republish republish = new Republish();
+    /** 保留窗口与逻辑清理参数。 */
     private Cleanup cleanup = new Cleanup();
 
+    /**
+     * 解析该域投递模式。{@code domainPayloadModes} 优先于 {@link #payloadMode}。
+     *
+     * @param domain 数据域
+     * @return 该域投递模式
+     */
     public PayloadMode payloadMode(String domain) {
         String override = domainPayloadModes == null ? null : domainPayloadModes.get(domain);
         return PayloadMode.parse(StringUtils.hasText(override) ? override : payloadMode);
     }
 
-    /** @return 该域的 topic，未配置时按域名与投递模式推导 */
+    /**
+     * 该域 Kafka topic。仅单域且配置了 {@code bus.kafka.topic} 时使用自定义值，
+     * 否则按域名推导为 {@code bus.v1.{domain}}。PAYLOAD 与 ID 模式使用同一名称。
+     *
+     * @param domain 数据域
+     * @return topic 名
+     */
     public String topic(String domain) {
         if (StringUtils.hasText(kafka.getTopic()) && !multiDomain()) {
             return kafka.getTopic();
@@ -54,24 +78,42 @@ public class SyncProperties {
         return payloadMode(domain).defaultTopic(domain);
     }
 
+    /**
+     * @param domain 数据域
+     * @return 该域 Redisson 广播唤醒频道
+     */
     public String notifyChannel(String domain) {
         return StringUtils.hasText(publisher.getNotifyTopic())
                 ? publisher.getNotifyTopic() : "bus:outbox:" + domain;
     }
 
+    /**
+     * @param domain 数据域
+     * @return 该域回填执行锁键
+     */
     public String republishLock(String domain) {
         return StringUtils.hasText(republish.getLockKey()) ? republish.getLockKey() : "bus:republish:" + domain;
     }
 
+    /**
+     * @param domain 数据域
+     * @return 该域清理锁键
+     */
     public String cleanupLock(String domain) {
         return StringUtils.hasText(cleanup.getLockKey()) ? cleanup.getLockKey() : "bus:cleanup:" + domain;
     }
 
-    /** 分片锁键，冒号分段（PERF-105）。 */
+    /** 分片锁键，冒号分段。 */
     public String shardLock(String domain, int shard) {
         return "bus:relay:" + domain + ":" + shard;
     }
 
+    /**
+     * 已配置的数据域。{@code bus.domain} 与 {@code bus.domains} 互斥，开启总线或 outbox 时必须配置其一。
+     *
+     * @return 域名列表，至少一项
+     * @throws IllegalStateException 同时配置、含空域名、重复域名，或两者都未配置
+     */
     public List<String> configuredDomains() {
         List<String> listed = normalize(domains);
         boolean named = StringUtils.hasText(domain);
@@ -89,10 +131,14 @@ public class SyncProperties {
         throw new IllegalStateException("开启总线或 outbox 时必须配置 bus.domain 或 bus.domains");
     }
 
+    /**
+     * @return 默认域，取 {@code bus.domain} 或 {@code bus.domains} 的第一项
+     */
     public String defaultDomain() {
         return configuredDomains().get(0);
     }
 
+    /** @return 配置了非空 {@code bus.domains} 时为 {@code true} */
     public boolean multiDomain() {
         return domains != null && !domains.isEmpty();
     }
@@ -125,11 +171,10 @@ public class SyncProperties {
     }
 
     /**
-     * 启动校验：lease 覆盖 Kafka 发送超时；续租间隔与 renewStaleMs 落在合法区间。
+     * 校验分片数、领取批量、回填页大小、退避、时区和清理参数是否落在可执行区间。
      *
-     * @param deliveryTimeoutMs 实际生效的 delivery.timeout.ms
+     * @throws IllegalStateException 任一参数越界
      */
-    /** 分片数、领取批量和回填页大小必须落在可执行区间。 */
     public void validateLimits() {
         if (publisher.getShardCount() <= 0) {
             throw new IllegalStateException("bus.publisher.shard-count 必须大于 0");
@@ -169,6 +214,12 @@ public class SyncProperties {
         }
     }
 
+    /**
+     * 启动校验：lease 覆盖 Kafka 发送超时；续租间隔与 {@code renewStaleMs} 落在合法区间。
+     *
+     * @param deliveryTimeoutMs 实际生效的 {@code delivery.timeout.ms}
+     * @throws IllegalStateException 租约或续租参数不合法
+     */
     public void validatePublisher(long deliveryTimeoutMs) {
         configuredDomains().forEach(this::payloadMode);
         validateLimits();
@@ -210,39 +261,58 @@ public class SyncProperties {
 
     @Data
     public static class Outbox {
+        /** 只写 outbox 模式。为 {@code true} 时可不配 Redis 与 Kafka。默认 {@code false}。 */
         private boolean enabled = false;
     }
 
     @Data
     public static class Kafka {
+        /** Kafka 地址。完整模式必填。 */
         private String bootstrapServers;
+        /** 仅单域生效。默认按域名推导为 {@code bus.v1.{domain}}。 */
         private String topic;
+        /** 覆盖或追加 Kafka Producer 原生配置。 */
         private Map<String, String> properties = new LinkedHashMap<>();
     }
 
     /**
-     * Relay 与写入参数。退避 base/max/jitter、最大重试、分片数、消息上限、批量上限
-     * 全部可配置，默认值来自现状配置与 D-09 建议，不声称标准值。
+     * Relay 与写入参数。默认值需根据实际负载和服务目标调整。
      */
     @Data
     public static class Publisher {
+        /** 单次领取批量，1~1000。默认 500。 */
         private int batchSize = 500;
+        /** 分片数，必须大于 0。多实例同域须保持一致。默认 8。 */
         private int shardCount = 8;
+        /** INFLIGHT 行租约毫秒数。必须不小于 {@code delivery.timeout.ms + 5000}。默认 45000。 */
         private long leaseMs = 45000;
+        /** 租约续租间隔。须满足 {@code 0 < renewIntervalMs < leaseMs/2}。默认 500。 */
         private long renewIntervalMs = 500;
+        /** 续租判定失租阈值。须满足 {@code renewIntervalMs < renewStaleMs < leaseMs}。默认 2000。 */
         private long renewStaleMs = 2000;
+        /** 兜底轮询间隔毫秒。默认 1000。 */
         private long scanIntervalMs = 1000;
+        /** 停机等待在途发送的毫秒数。默认 35000。 */
         private long stopWaitMs = 35000;
+        /** 快照或信封单条字节上限。默认 204800（200KB）。 */
         private int maxMessageBytes = 200 * 1024;
+        /** 重试退避基数毫秒。默认 1000。 */
         private long baseBackoffMs = 1000;
+        /** 重试退避上限毫秒。默认 30000。 */
         private long maxBackoffMs = 30000;
+        /** 退避抖动比例，0~1。默认 0.2。 */
         private double jitterRatio = 0.2;
+        /** 最大尝试次数，超过转死信。默认 10。 */
         private int maxAttempts = 10;
+        /** 预留字段，当前未生效。 */
         private long statsIntervalMs = 10000;
+        /** 待发送重试次数告警阈值。默认 5。 */
         private int alertRetryCount = 5;
+        /** outbox lag 告警阈值（秒）。默认 10。 */
         private long alertPendingSeconds = 10;
+        /** Redisson 广播唤醒频道。默认 {@code bus:outbox:{domain}}。 */
         private String notifyTopic;
-        /** 雪花机器号（0..2047）；多实例部署时建议为每个实例配置唯一值，未配置则按进程随机分配。 */
+        /** 雪花机器号（0~2047）。多实例部署时建议每实例唯一；未配置则按进程随机分配。 */
         private Integer workerId;
 
         Publisher copy() {
@@ -270,20 +340,31 @@ public class SyncProperties {
 
     @Data
     public static class Republish {
+        /** 是否按 cron 自动创建定期回填批次。默认 {@code false}。 */
         private boolean enabled = false;
+        /** 定期建批 cron，时区取 {@link #zone}。默认每天 01:00。 */
         private String cron = "0 0 1 * * ?";
+        /** 回填时区，用于 window、cron 与批次时间。默认 {@code Asia/Shanghai}。 */
         private String zone = "Asia/Shanghai";
+        /** 定期批次最小间隔天数。默认 30。 */
         private int intervalDays = 30;
+        /** 回填速率，行/秒。默认 50。 */
         private int ratePerSecond = 50;
-        /** 分块大小，默认 1000（D-09）。 */
+        /** 每页读取主键数，1~1000。默认 1000。 */
         private int pageSize = 1000;
-        /** tracker 窗口；正确性不依赖它。 */
+        /** 实时覆盖 tracker 窗口毫秒。正确性不依赖该值。默认 1000。 */
         private long snapshotWindowMs = 1000;
+        /** 夜间窗口开始。默认 01:00。 */
         private LocalTime windowStart = LocalTime.of(1, 0);
+        /** 夜间窗口结束。start 晚于 end 表示跨天。默认 07:00。 */
         private LocalTime windowEnd = LocalTime.of(7, 0);
+        /** REPUBLISH 未投递行达到该值时暂停回填。默认 5000。 */
         private long backpressure = 5000;
+        /** 批次连续失败上限，达到后置 FAILED。默认 3。 */
         private int maxFailCount = 3;
+        /** 单次 tick 执行时间预算毫秒。默认 60000。 */
         private long runBudgetMs = 60000;
+        /** 回填执行锁键。默认 {@code bus:republish:{domain}}。 */
         private String lockKey;
 
         Republish copy() {
@@ -305,16 +386,26 @@ public class SyncProperties {
         }
     }
 
-    /** 保留窗口（D-09/D-10）：先逻辑删，窗口外物理清理作为运维动作默认关闭。 */
+    /**
+     * 保留窗口：先逻辑删。物理清理开关当前仅声明，尚未实现。
+     */
     @Data
     public static class Cleanup {
+        /** 是否执行清理。默认 {@code true}。 */
         private boolean enabled = true;
+        /** 清理 cron，时区取 {@code bus.republish.zone}。默认每天 03:30。 */
         private String cron = "0 30 3 * * ?";
+        /** outbox 已处理行保留天数。默认 7。 */
         private int retainDays = 7;
+        /** 已处理死信保留天数。默认 30。 */
         private int deadRetainDays = 30;
+        /** 每批清理行数。默认 5000。 */
         private int batchSize = 5000;
+        /** {@code DONE} 批次保留天数。默认 180。 */
         private int batchRetainDays = 180;
+        /** 预留的物理清理开关。默认 {@code false}，当前未实现。 */
         private boolean physicalPurgeEnabled = false;
+        /** 清理锁键。默认 {@code bus:cleanup:{domain}}。 */
         private String lockKey;
 
         Cleanup copy() {

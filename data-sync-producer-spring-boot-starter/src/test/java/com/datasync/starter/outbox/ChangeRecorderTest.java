@@ -21,6 +21,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+/**
+ * 验证 ChangeRecorder 的行为。
+ * @author yuan686
+ */
 class ChangeRecorderTest {
 
     private final OutboxWriter writer = mock(OutboxWriter.class);

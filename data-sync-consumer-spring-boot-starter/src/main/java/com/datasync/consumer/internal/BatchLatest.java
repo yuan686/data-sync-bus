@@ -10,6 +10,8 @@ import java.util.Map;
 /**
  * 同批按主键收拢：最大版本，以及该主键最后一条非删除快照。
  * DELETE 本身不带业务列，镜像写入靠这条快照落下删除前的行内容。
+ *
+ * @author yuan686
  */
 final class BatchLatest {
 

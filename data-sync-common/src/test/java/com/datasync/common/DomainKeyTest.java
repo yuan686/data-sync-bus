@@ -5,6 +5,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * 验证 DomainKey 的行为。
+ * @author yuan686
+ */
 class DomainKeyTest {
 
     @Test

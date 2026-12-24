@@ -8,7 +8,10 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 在本机专用库验证生产端只建缺失表，已有表跳过。 */
+/**
+ * 在本机专用库验证生产端只建缺失表，已有表跳过。
+ * @author yuan686
+ */
 class ProducerSchemaInitializerMysqlTest {
 
     private final JdbcTemplate jdbc = new JdbcTemplate(LocalMysql.openProducer());

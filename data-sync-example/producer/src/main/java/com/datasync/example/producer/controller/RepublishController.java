@@ -16,6 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * 示例手动重发接口。真实服务应从登录上下文取租户，不要信任请求体里的租户。
+ * 本示例为联调方便从请求传入 {@code tenantId}。
+ *
+ * @author yuan686
+ */
 @RestController
 @RequestMapping("/api/v1/republish")
 @Validated

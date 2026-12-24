@@ -9,6 +9,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/**
+ * 验证 EnvelopeFactory 的行为。
+ * @author yuan686
+ */
 class EnvelopeFactoryTest {
 
     @Test

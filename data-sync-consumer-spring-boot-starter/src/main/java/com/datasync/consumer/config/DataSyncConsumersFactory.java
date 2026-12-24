@@ -35,7 +35,14 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** 按配置与域定义创建消费者。配置有误时启动失败，不留到消费时才暴露。 */
+/**
+ * 按配置与域定义创建消费者。配置有误时启动失败，不留到消费时才暴露。
+ *
+ * <p>包内实现，不是公开扩展点。默认 PAYLOAD 路径不要求 {@code SnapshotLoader}。
+ * 仅当某域 {@code payload-mode=ID} 时才要求该 Bean，并且只接受 {@code schemaVersion=3} 的消息。</p>
+ *
+ * @author yuan686
+ */
 class DataSyncConsumersFactory {
 
     private final DataSyncConsumerProperties properties;

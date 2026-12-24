@@ -12,6 +12,8 @@ import java.time.ZoneId;
 /**
  * 定时入口：把「什么时候调度」与「具体做什么」分开，各域任务由调用方扇出。
  * 使用自带调度器，不要求接入方开启 {@code @EnableScheduling}。
+ *
+ * @author yuan686
  */
 public class DomainScheduler implements SmartLifecycle {
 

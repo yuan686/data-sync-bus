@@ -8,7 +8,16 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** bus_dead_letter：不可重试/重试超限事件，保留原 event_id 与完整快照供重放。 */
+/**
+ * {@code bus_dead_letter} 行：不可重试或重试超限事件，保留原 {@code event_id} 与当时的 payload 供重放。
+ *
+ * <p>{@code replayStatus=0} 表示待重放。{@code schemaVersion} 是进入死信时的 outbox 模式版本：
+ * PAYLOAD 为 2；ID 模式行保持 3。回查只改内存中的 {@code payloadJson}，不改 outbox 的模式版本。
+ * 因此 ID 模式回查失败时 {@code payloadJson} 可能仍为 {@code {}}，回查成功后的发送失败则为完整快照。
+ * 重放后由 relay 再次按模式版本决定是否回查。{@code listPending} 会返回 payload，接入方展示或打日志时不要输出敏感字段原文。</p>
+ *
+ * @author yuan686
+ */
 @Data
 @TableName("bus_dead_letter")
 public class DeadLetter {

@@ -6,6 +6,8 @@ package com.datasync.starter.outbox;
  * <p>通知只表示“可能有新行”，不携带分片号。若一次唤醒只叫醒一个线程，
  * 其它分片会空等到 {@code scanIntervalMs}。线程在发送期间错过的唤醒也必须在下次
  * {@link #await(long)} 时立刻返回，否则同聚合连续版本会被拖成按扫描间隔投递。</p>
+ *
+ * @author yuan686
  */
 public class WakeupSignal {
 

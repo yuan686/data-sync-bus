@@ -28,7 +28,10 @@ import java.util.function.BooleanSupplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 用 MockConsumer 与本机专用库走通「消息 → 解析 → 写库 → 提交位点」。 */
+/**
+ * 用 MockConsumer 与本机专用库走通「消息 → 解析 → 写库 → 提交位点」。
+ * @author yuan686
+ */
 class DataSyncConsumersFactoryTest {
 
     public static class Category {

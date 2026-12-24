@@ -17,6 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 SnapshotFiller 的行为。
+ * @author yuan686
+ */
 class SnapshotFillerTest {
 
     @Test

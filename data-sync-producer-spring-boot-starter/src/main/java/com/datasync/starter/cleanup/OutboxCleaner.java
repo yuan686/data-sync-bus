@@ -14,8 +14,11 @@ import org.redisson.api.RedissonClient;
 import java.time.LocalDateTime;
 
 /**
- * 保留窗口外的清理：先把已处理行置 is_deleted=1（TBL-003），分批有上限；
- * 物理清理是需单独授权的运维动作（physicalPurgeEnabled 默认关闭），不在业务路径执行（D-10）。
+ * 保留窗口外的清理：把已处理行置 {@code is_deleted=1}，分批有上限。
+ *
+ * <p>{@code physicalPurgeEnabled} 当前仅声明，物理删除尚未实现，打开开关也不会删除历史数据。</p>
+ *
+ * @author yuan686
  */
 @Slf4j
 public class OutboxCleaner {

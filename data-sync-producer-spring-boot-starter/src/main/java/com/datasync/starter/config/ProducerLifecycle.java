@@ -8,6 +8,8 @@ import java.util.List;
 /**
  * 统一生命周期：调度器就绪后再按域订阅唤醒、启动 relay；停止时相反。
  * phase 大于调度器，保证启动晚于调度器、停止早于调度器。
+ *
+ * @author yuan686
  */
 public class ProducerLifecycle implements SmartLifecycle {
 

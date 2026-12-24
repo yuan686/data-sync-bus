@@ -18,9 +18,11 @@ import java.util.UUID;
 /**
  * relay 状态推进：领取、发送结果回写、死信落库与租约回收。
  *
- * <p>由域工厂按域创建、非 Spring Bean，因此用显式 {@link TransactionTemplate} 划定事务边界
- * （TXN-002/003），不用依赖 AOP 代理；领取与置 INFLIGHT 同事务，发送结果回写与死信落库同事务；
- * 事务内无 sleep、无无界循环（TXN-004）。租约与回写一律用库时钟。</p>
+ * <p>组件由域工厂创建，使用 {@link TransactionTemplate} 显式管理事务。
+ * 领取与标记 INFLIGHT 在同一事务内完成，发送结果回写与死信写入也在同一事务内完成。
+ * 事务内不休眠，循环有次数上限。租约和回写时间使用数据库时钟。</p>
+ *
+ * @author yuan686
  */
 @Slf4j
 public class RelayStateService {

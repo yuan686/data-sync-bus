@@ -12,11 +12,16 @@ import java.util.function.Function;
 /**
  * 租户级数据域基类：回填按租户分页，范围就是租户自身，不再细分。
  *
+ * <p>业务提供 {@link TenantSnapshotReader} 的四条查询即可。传入非空 {@code scopeIds} 会在
+ * {@link #count} 阶段拒绝，避免指定了范围却重发整个租户。</p>
+ *
  * @param <P> 整行内容
+ *
+ * @author yuan686
  */
 public abstract class TenantDataDomain<P> implements DataDomain<P> {
 
-    /** 单条 IN 上限，与发布分批一致（PERF-005）。 */
+    /** 单条 IN 上限，与发布分批一致。 */
     static final int SNAPSHOT_CHUNK = 500;
 
     private final DomainKey<P> key;

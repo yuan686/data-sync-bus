@@ -17,7 +17,10 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 在本机专用库实际执行写入语句，验证版本条件。 */
+/**
+ * 在本机专用库实际执行写入语句，验证版本条件。
+ * @author yuan686
+ */
 class JdbcChangeWriterTest {
 
     private final JdbcTemplate jdbc = new JdbcTemplate(LocalMysql.openConsumer());

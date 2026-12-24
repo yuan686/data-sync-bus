@@ -10,9 +10,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 回填快照窗口内的实时事件覆盖记录：同进程内 CHANGE 事件写入时登记聚合主键，
- * 回填写 SNAPSHOT 前查询并跳过这些主键，实现「实时流覆盖快照 READ」（D-06）。
+ * 回填写 SNAPSHOT 前查询并跳过这些主键，实现「实时流覆盖快照 READ」。
  *
  * <p>只保存有界的最近记录，用于本进程减载。跨实例正确性由版本行锁保证，不依赖本 Map。</p>
+ *
+ * @author yuan686
  */
 public class RealtimeOverrideTracker {
 

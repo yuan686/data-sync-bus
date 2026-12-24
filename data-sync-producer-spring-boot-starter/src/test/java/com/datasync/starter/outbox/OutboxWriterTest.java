@@ -27,6 +27,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 验证 OutboxWriter 的行为。
+ * @author yuan686
+ */
 class OutboxWriterTest {
 
     private final SnowflakeIdGenerator ids = mock(SnowflakeIdGenerator.class);

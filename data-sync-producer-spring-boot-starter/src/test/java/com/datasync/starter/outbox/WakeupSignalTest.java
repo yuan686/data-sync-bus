@@ -9,6 +9,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 WakeupSignal 的行为。
+ * @author yuan686
+ */
 class WakeupSignalTest {
 
     @Test

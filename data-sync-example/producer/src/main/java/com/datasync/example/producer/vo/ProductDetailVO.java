@@ -4,6 +4,11 @@ import com.datasync.example.producer.entity.ProductDetailEntity;
 
 import java.time.LocalDateTime;
 
+/**
+ * 商品详情查询结果。
+ *
+ * @author yuan686
+ */
 public record ProductDetailVO(
         Long id,
         Long tenantId,

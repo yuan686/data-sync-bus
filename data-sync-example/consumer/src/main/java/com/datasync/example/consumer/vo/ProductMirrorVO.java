@@ -5,6 +5,11 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * 商品镜像查询结果。
+ *
+ * @author yuan686
+ */
 @Data
 public class ProductMirrorVO {
 

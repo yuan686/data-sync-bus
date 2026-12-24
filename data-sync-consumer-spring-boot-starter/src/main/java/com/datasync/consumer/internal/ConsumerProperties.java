@@ -7,8 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 消费端同步配置。本身不绑定前缀：各域 sdk 继承本类后用自己的前缀绑定。
- * 无标准值的阈值全部可配置（D-09），追平相关字段是本仓库业务特定设计（D-08）。
+ * 消费内核使用的已解析配置。不直接绑定配置前缀，由 {@code DataSyncConsumerProperties} 合并后填入。
+ * 无标准值的阈值全部可配置，追平相关字段是本仓库业务特定设计。
+ *
+ * @author yuan686
  */
 @Data
 public class ConsumerProperties {
@@ -22,7 +24,7 @@ public class ConsumerProperties {
 
     private Duration retryBackoffMax = Duration.ofSeconds(30);
     private int alertAfterFailures = 5;
-    /** 本仓库业务特定设计，非业界标准（D-08）。 */
+    /** 本仓库业务特定设计，非业界标准。 */
     private boolean rebuild = false;
     private com.datasync.common.PayloadMode payloadMode = com.datasync.common.PayloadMode.PAYLOAD;
     private Duration pollTimeout = Duration.ofMillis(100);

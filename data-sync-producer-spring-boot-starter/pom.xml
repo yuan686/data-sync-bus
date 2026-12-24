@@ -11,7 +11,7 @@
 
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
     <name>data-sync-producer-spring-boot-starter</name>
-    <description>生产端 starter：outbox 事务写入、选主租约、Kafka 投递、全量重发与清理</description>
+    <description>生产端 starter：outbox 事务写入、分片锁投递、Kafka 投递、全量重发与清理</description>
 
     <dependencies>
         <dependency>

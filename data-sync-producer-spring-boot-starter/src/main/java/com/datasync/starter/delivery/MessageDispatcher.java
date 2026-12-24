@@ -21,8 +21,10 @@ import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
- * 批量发送消息，按结果区分成功/可重试/不可重试（EXC-001）。
+ * 批量发送消息，按结果区分成功/可重试/不可重试。
  * 不写库、不重试，状态推进交给 RelayWorker，保持职责单一。
+ *
+ * @author yuan686
  */
 @Slf4j
 public class MessageDispatcher {

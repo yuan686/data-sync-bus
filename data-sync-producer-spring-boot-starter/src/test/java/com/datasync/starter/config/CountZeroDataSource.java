@@ -13,7 +13,10 @@ import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.util.logging.Logger;
 
-/** 装配测试用：任何 COUNT 查询都返回 0，不连真实库。 */
+/**
+ * 装配测试用：任何 COUNT 查询都返回 0，不连真实库。
+ * @author yuan686
+ */
 final class CountZeroDataSource implements DataSource {
 
     @Override

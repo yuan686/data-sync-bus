@@ -23,7 +23,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** relay 投递、回填、清理与监控的装配；只在 bus.enabled=true 且 classpath 有 KafkaProducer 时生效。 */
+/**
+ * relay 投递、回填、清理与监控的装配；只在 bus.enabled=true 且 classpath 有 KafkaProducer 时生效。
+ *
+ * @author yuan686
+ */
 @AutoConfiguration(after = OutboxAutoConfiguration.class)
 @ConditionalOnProperty(prefix = "bus", name = "enabled", havingValue = "true")
 @ConditionalOnClass(name = "org.apache.kafka.clients.producer.KafkaProducer")

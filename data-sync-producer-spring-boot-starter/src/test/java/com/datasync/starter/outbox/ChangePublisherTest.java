@@ -30,6 +30,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+/**
+ * 验证 ChangePublisher 的行为。
+ * @author yuan686
+ */
 class ChangePublisherTest {
 
     record Category(Long id, String name) {

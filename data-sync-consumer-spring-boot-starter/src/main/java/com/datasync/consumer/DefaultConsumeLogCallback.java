@@ -3,7 +3,11 @@ package com.datasync.consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** 默认消息日志回调：每批打一条 info 摘要并列出本批消息 ID，单条明细只在 debug 输出，不打印 payload 原文。 */
+/**
+ * 默认消息日志回调：每批打一条 info 摘要并列出本批消息 ID，单条明细只在 debug 输出，不打印 payload 原文。
+ *
+ * @author yuan686
+ */
 public class DefaultConsumeLogCallback implements ConsumeLogCallback {
 
     private static final Logger log = LoggerFactory.getLogger(DefaultConsumeLogCallback.class);

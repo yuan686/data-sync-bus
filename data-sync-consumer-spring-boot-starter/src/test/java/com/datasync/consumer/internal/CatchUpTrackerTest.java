@@ -10,6 +10,10 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证 CatchUpTracker 的行为。
+ * @author yuan686
+ */
 class CatchUpTrackerTest {
 
     private static final TopicPartition TP = new TopicPartition("bus.v1.property", 0);

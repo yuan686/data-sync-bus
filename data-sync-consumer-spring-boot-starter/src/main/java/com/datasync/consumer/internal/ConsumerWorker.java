@@ -37,7 +37,9 @@ import java.util.stream.Collectors;
  *
  * <p>写入失败停在本批按指数退避重试并 seek 回首条；某次失败算出的等待达到退避上限时，改为逐条写入，
  * 仍然失败的那条记错误日志并跳过，同批其余消息照常写入后提交位点。幂等由写入器的版本条件保证，
- * 重投与跳过失败消息后的重复消费不会覆盖新数据。追平判断是本仓库业务特定设计（D-08）。</p>
+ * 重投与跳过失败消息后的重复消费不会覆盖新数据。追平判断是本仓库业务特定设计。</p>
+ *
+ * @author yuan686
  */
 public class ConsumerWorker implements SmartLifecycle {
 

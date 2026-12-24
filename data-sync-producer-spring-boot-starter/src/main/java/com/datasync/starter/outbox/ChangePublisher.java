@@ -12,19 +12,33 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 按主键发布变更（主 API）：在当前业务事务内登记变更，提交前锁版本并写 outbox。
- * PAYLOAD 再读最终快照；ID 只登记主键，提交后由 relay 回调本域 {@code loadSnapshot} 再投递完整消息。
- * 总线关闭或该域未配置时不记录。
+ * 按主键发布变更的主 API：在当前业务事务内登记变更，提交前锁版本并写 outbox。
  *
- * <p>必须先写业务表再发布，且发布的主键应是本事务改过或锁住的行。</p>
+ * <p>PAYLOAD 模式再读最终快照；ID 模式只登记主键，提交后由 relay 回调本域
+ * {@code DataDomain.loadSnapshot} 再投递完整消息。总线关闭或该域未配置时不记录、不抛错。</p>
+ *
+ * <p>调用约定：</p>
+ * <ul>
+ *   <li>必须先写业务表，再发布，且处于真实 Spring 事务内；只读事务或事务外调用会抛
+ *       {@link IllegalStateException}。</li>
+ *   <li>发布的主键应是本事务改过或锁住的行。</li>
+ *   <li>{@code publish} 只接受 {@link Operation#CREATE} 或 {@link Operation#UPDATE}；
+ *       删除使用 {@link #delete}。</li>
+ *   <li>空主键集合直接忽略。主键会去重并按升序分批（每批 500）。</li>
+ * </ul>
+ *
+ * @author yuan686
  */
 public class ChangePublisher {
 
-    /** 单次查询与写入的主键上限（PERF-005/006）。 */
+    /** 每批最多处理 500 个主键，限制单次查询和写入的数据量。 */
     private static final int CHUNK = 500;
 
     private final DomainRegistry registry;
 
+    /**
+     * @param registry 按域查找写入器与 {@code DataDomain}
+     */
     public ChangePublisher(DomainRegistry registry) {
         this.registry = registry;
     }
@@ -32,8 +46,13 @@ public class ChangePublisher {
     /**
      * 发布新增或修改。
      *
-     * @param op CREATE 或 UPDATE；删除用 {@link #delete}
-     * @throws BusinessException PAYLOAD 模式下有主键查不到快照，业务事务随之回滚
+     * @param key      数据域
+     * @param tenantId 租户 ID，同一事务内同一聚合必须一致
+     * @param ids      本事务改过或锁住的聚合主键
+     * @param op       {@link Operation#CREATE} 或 {@link Operation#UPDATE}；删除用 {@link #delete}
+     * @param <P>      快照类型
+     * @throws BusinessException        操作类型非法、主键为空，或 PAYLOAD 模式下有主键查不到快照
+     * @throws IllegalStateException    当前线程没有真实事务
      */
     public <P> void publish(DomainKey<P> key, Long tenantId, Collection<Long> ids, Operation op) {
         if (op != Operation.CREATE && op != Operation.UPDATE) {
@@ -61,7 +80,15 @@ public class ChangePublisher {
         }
     }
 
-    /** 发布删除：只传主键，消息内容为空对象，不要求业务行仍存在。 */
+    /**
+     * 发布删除。只传主键，消息内容为空对象，不要求业务行仍存在。
+     *
+     * @param key      数据域
+     * @param tenantId 租户 ID
+     * @param ids      被删除的聚合主键
+     * @throws BusinessException     主键为空
+     * @throws IllegalStateException 当前线程没有真实事务
+     */
     public void delete(DomainKey<?> key, Long tenantId, Collection<Long> ids) {
         ChangeRecorder recorder = registry.recorder(key.name());
         if (!recorder.isEnabled() || ids == null || ids.isEmpty()) {

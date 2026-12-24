@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/**
+ * 验证 BackoffPolicy 的行为。
+ * @author yuan686
+ */
 class BackoffPolicyTest {
 
     @Test

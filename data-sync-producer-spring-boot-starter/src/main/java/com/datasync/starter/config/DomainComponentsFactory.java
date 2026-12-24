@@ -35,7 +35,11 @@ import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** 按域创建全套运行时对象；单域/多域共用同一套构造逻辑，避免重复实现（SHR-001）。 */
+/**
+ * 按域创建全套运行时对象；单域/多域共用同一套构造逻辑，避免重复实现。
+ *
+ * @author yuan686
+ */
 public class DomainComponentsFactory {
 
     private final SyncProperties properties;

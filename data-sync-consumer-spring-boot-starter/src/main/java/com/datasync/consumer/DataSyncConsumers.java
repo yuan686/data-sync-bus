@@ -7,32 +7,56 @@ import org.springframework.context.SmartLifecycle;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 各数据域消费者的统一启停与状态查询入口。没有开启任何域时也可以注入。 */
+/**
+ * 各数据域消费者的统一启停与状态查询入口。没有开启任何域时也可以注入。
+ *
+ * <p>实现 {@link SmartLifecycle}，容器启动时自动启动已开启的域。
+ * 业务入口按 {@link #status} 返回的 {@link SyncStatus#isCaughtUp()} 判断镜像表是否已完整。</p>
+ *
+ * @author yuan686
+ */
 public class DataSyncConsumers implements SmartLifecycle {
 
+    /**
+     * 单个数据域的消费线程与状态。由 starter 装配，接入方不要自行构造。
+     *
+     * @param worker 该域消费线程
+     * @param status 该域同步状态
+     */
     public record SyncConsumer(ConsumerWorker worker, SyncStatus status) {
     }
 
     private final Map<String, SyncConsumer> consumers;
     private volatile boolean running;
 
+    /**
+     * @param consumers 已开启域到消费者的映射，键为域名
+     */
     public DataSyncConsumers(Map<String, SyncConsumer> consumers) {
         this.consumers = new LinkedHashMap<>(consumers);
     }
 
-    /** 业务入口按 {@link SyncStatus#isCaughtUp()} 判断镜像表是否已完整；该域未开启时始终为未追平。 */
+    /**
+     * 查询指定域的同步状态。该域未开启时返回新实例，且始终为未追平。
+     *
+     * @param domain 数据域
+     * @return 同步状态，不会返回 {@code null}
+     */
     public SyncStatus status(DomainKey<?> domain) {
         SyncConsumer consumer = consumers.get(domain.name());
         return consumer == null ? new SyncStatus() : consumer.status();
     }
 
-    /** @return 各已开启域的状态 */
+    /**
+     * @return 各已开启域的状态，键为域名
+     */
     public Map<String, SyncStatus> statuses() {
         Map<String, SyncStatus> statuses = new LinkedHashMap<>();
         consumers.forEach((domain, consumer) -> statuses.put(domain, consumer.status()));
         return statuses;
     }
 
+    /** 启动全部已开启域的消费线程。 */
     @Override
     public void start() {
         consumers.values().forEach(consumer -> consumer.worker().start());
@@ -40,9 +64,10 @@ public class DataSyncConsumers implements SmartLifecycle {
     }
 
     /**
-     * 启动已开启域的消费线程。未开启返回 false。
+     * 启动已开启域的消费线程。该域未开启时返回 {@code false}。
      *
-     * @return 本次启动成功或已经在运行
+     * @param domain 数据域
+     * @return 该域已开启并已启动或原本就在运行
      */
     public boolean start(DomainKey<?> domain) {
         SyncConsumer consumer = consumers.get(domain.name());
@@ -55,7 +80,10 @@ public class DataSyncConsumers implements SmartLifecycle {
     }
 
     /**
-     * 停止该域消费：先 wakeup 再等待离组。未开启返回 false。不影响其他域。
+     * 停止该域消费：先 wakeup 再等待离组。该域未开启时返回 {@code false}。不影响其他域。
+     *
+     * @param domain 数据域
+     * @return 该域已开启并已发出停止
      */
     public boolean stop(DomainKey<?> domain) {
         SyncConsumer consumer = consumers.get(domain.name());
@@ -67,12 +95,14 @@ public class DataSyncConsumers implements SmartLifecycle {
         return true;
     }
 
+    /** 停止全部已开启域的消费线程。 */
     @Override
     public void stop() {
         consumers.values().forEach(consumer -> consumer.worker().stop());
         running = false;
     }
 
+    /** @return 当前是否处于已启动状态 */
     @Override
     public boolean isRunning() {
         return running;

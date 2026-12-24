@@ -1,5 +1,10 @@
 package com.datasync.example.producer.common;
 
+/**
+ * 携带业务错误码的接口异常。
+ *
+ * @author yuan686
+ */
 public class ApiException extends RuntimeException {
 
     private final ErrorCode code;

@@ -1,8 +1,8 @@
+-- 作者：yuan686
 -- ============================================================================
--- bus_republish_batch：分块增量回填批次、watermark 游标与进度
--- 旧表 bus_republish_batch 需重建：新增 snapshot_id / watermark_start / 时间列 / 逻辑删
--- status 由 VARCHAR 改 TINYINT（TBL-005 推荐），映射：0=WAITING 1=RUNNING 2=PAUSED 3=DONE 4=FAILED
--- 回滚（需 D-10 授权）：DROP TABLE `bus_republish_batch`;
+-- bus_republish_batch：分块增量回填批次、游标与进度
+-- status：0=WAITING 1=RUNNING 2=PAUSED 3=DONE 4=FAILED
+-- 回滚（需运维授权）：DROP TABLE `bus_republish_batch`;
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `bus_republish_batch` (
@@ -10,15 +10,15 @@ CREATE TABLE IF NOT EXISTS `bus_republish_batch` (
   `domain` varchar(32) NOT NULL COMMENT '数据域',
   `trigger_type` varchar(16) NOT NULL COMMENT 'SCHEDULED / MANUAL',
   `tenant_id` bigint DEFAULT NULL COMMENT '手动重发的租户；定期重发为空',
-  `scope_json` json DEFAULT NULL COMMENT '范围限定（原 project_ids），为空表示全部',
-  `snapshot_id` varchar(64) DEFAULT NULL COMMENT '快照批次标识；用于 watermark 与冲突检测',
+  `scope_json` json DEFAULT NULL COMMENT '范围限定主键列表，为空表示该租户全部范围',
+  `snapshot_id` varchar(64) DEFAULT NULL COMMENT '建批时生成的批次标识，当前回填执行不依赖此字段',
   `night_only` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否仅夜间窗口执行',
-  `status` tinyint NOT NULL DEFAULT 0 COMMENT '0=WAITING 1=RUNNING 2=PAUSED 3=DONE 4=FAILED（TBL-005 推荐数值枚举）',
+  `status` tinyint NOT NULL DEFAULT 0 COMMENT '0=WAITING 1=RUNNING 2=PAUSED 3=DONE 4=FAILED',
 
-  `watermark_start` datetime(3) DEFAULT NULL COMMENT '快照窗口开始时间（高低 watermark 下界）',
+  `watermark_start` datetime(3) DEFAULT NULL COMMENT '回填开始时间；本进程用它判断实时变更是否覆盖回填快照',
   `cursor_tenant_id` bigint DEFAULT NULL COMMENT '回填游标：当前租户',
-  `cursor_scope_id` bigint DEFAULT NULL COMMENT '回填游标：当前范围（原 cursor_project_id）',
-  `cursor_aggregate_id` bigint DEFAULT NULL COMMENT '回填游标：范围内已写到的最大聚合主键（原 cursor_house_id）',
+  `cursor_scope_id` bigint DEFAULT NULL COMMENT '回填游标：当前范围',
+  `cursor_aggregate_id` bigint DEFAULT NULL COMMENT '回填游标：范围内已写到的最大聚合主键',
 
   `total_count` bigint DEFAULT NULL COMMENT '预计行数（建批时估算，仅进度展示）',
   `written_count` bigint NOT NULL DEFAULT 0 COMMENT '已写入行数（异步更新）',
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS `bus_republish_batch` (
   `started_time` datetime(3) DEFAULT NULL COMMENT '开始时间',
   `finished_time` datetime(3) DEFAULT NULL COMMENT '完成时间',
 
-  `is_deleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除；窗口外物理清理需 D-10 授权',
+  `is_deleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除；窗口外物理清理需运维授权',
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '建批时间',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
 

@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * 本批领取后的行租约持有判定：按 token 续租，并用单调时钟判断 {@code renewStaleMs}。
  * 续租 0 行或超过 renewStaleMs 未续成功，本批不再持有。
+ *
+ * @author yuan686
  */
 @Slf4j
 final class LeaseHold {

@@ -22,6 +22,8 @@ import java.util.UUID;
 /**
  * 分块增量回填执行器：调度、抢执行权、速率/窗口/背压控制；真正的快照写入与游标推进
  * 由 {@link BackfillPageWriter} 在同一事务完成。回填事件与实时事件走同一 outbox 与 relay。
+ *
+ * @author yuan686
  */
 @Slf4j
 public class BackfillExecutor {

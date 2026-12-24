@@ -12,7 +12,11 @@ import com.datasync.starter.republish.RepublishService;
 
 import java.util.List;
 
-/** 一个数据域的全套运行时对象，由 {@link ProducerLifecycle} 统一启停。 */
+/**
+ * 一个数据域的全套运行时对象，由 {@link ProducerLifecycle} 统一启停。
+ *
+ * @author yuan686
+ */
 public class DomainComponents {
 
     private final String domain;

@@ -1,3 +1,4 @@
+-- 作者：yuan686
 -- 测试用镜像表；注释里的 CREATE TABLE 不应被解析
 CREATE TABLE `category_mirror` (
   `category_id` bigint NOT NULL COMMENT '主键（总线消息键）; 不改',

@@ -4,6 +4,11 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
+/**
+ * 商品查询条件。
+ *
+ * @author yuan686
+ */
 public record ProductQuery(
         @NotNull Long tenantId,
         @Min(1) int pageNo,

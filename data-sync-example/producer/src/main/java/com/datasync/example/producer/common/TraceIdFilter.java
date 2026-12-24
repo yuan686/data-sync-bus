@@ -11,6 +11,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.UUID;
 
+/**
+ * 从请求获取或生成追踪标识，并写入响应。
+ *
+ * @author yuan686
+ */
 @Component
 public class TraceIdFilter extends OncePerRequestFilter {
 
