@@ -16,7 +16,7 @@ public interface ConsumeLogCallback {
 
     /**
      * 一批消息处理完成后调用一次，携带本批消息条数与已写入消息的聚合主键。
-     * 默认实现为空；{@link DefaultConsumeLogCallback} 会输出本批条数与全部主键，自定义实现可按需覆盖。
+     * 默认实现为空；{@link DefaultConsumeLogCallback} 会输出本批条数与消息 ID，自定义实现可按需覆盖。
      */
     default void onBatch(ConsumedBatch batch) {
     }
