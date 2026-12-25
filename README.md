@@ -2,7 +2,7 @@
 
 主数据下发总线（Spring Boot Starter）。
 
-> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ，按聚合版本幂等写入自己的镜像表。
+> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ。默认按聚合版本幂等写入自己的镜像表；也可把某域配成 `writer=custom`，不落镜像表，由接入方自行判断或回调。
 
 本仓库不实现任何业务，只把上面这件事封装成可复用的组件，让业务服务不必重复实现 outbox、重试、死信、回填、幂等消费与追平判断。
 
@@ -12,7 +12,7 @@
 - **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，`SELECT ... FOR UPDATE SKIP LOCKED` 领取，`aggregateId` 作为 Kafka key，保证同聚合有序。
 - **有界重试与死信**：可重试失败按指数退避 + 抖动重试；不可重试错误或重试超限进入死信表并保留原 `event_id`，支持人工重放。
 - **分块全量回填**：按「租户 → 范围 → 主键」三级游标分页读取当前快照，批量写 outbox 重发，支持定时/手动批次、速率控制、夜间窗口、背压与失败上限。
-- **消费端幂等写入**：接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。
+- **消费端幂等写入**：默认接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。需要不落库的自定义处理时，把该域 `writer` 设为 `custom` 并注册 `ChangeHandler`。
 - **可观测**：Micrometer 指标（outbox lag / pending / dead / 消费 lag / 连续失败 / 端到端时延等）、「总线告警」日志、可选健康检查项与消息日志回调。
 
 ## 技术栈与运行要求
@@ -33,7 +33,7 @@
 data-sync-bus/
 ├── data-sync-common/                             共享契约：MessageEnvelope（v2）、Operation、ChangeSource、PayloadMode、EnvelopeCodec、重发 DTO
 ├── data-sync-producer-spring-boot-starter/       生产端 Starter：事务内 outbox、relay 投递、死信重放、全量回填、清理、监控（自动装配）
-├── data-sync-consumer-spring-boot-starter/       消费端 Starter：订阅、镜像表幂等写入、追平、建表补列、状态与指标（自动装配）
+├── data-sync-consumer-spring-boot-starter/       消费端 Starter：订阅、镜像表幂等写入或自定义处理、追平、建表补列、状态与指标（自动装配）
 └── data-sync-example/                            生产者示例与消费者示例，不发布
 ```
 
@@ -584,7 +584,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 
 # 消费端 Starter 接入指南
 
-消费端 Starter 负责「订阅 MQ → 按版本幂等写入镜像表 → 维护追平状态」，接入方只需要声明镜像表定义并开启域。
+消费端 Starter 负责「订阅 MQ → 按版本幂等写入镜像表（或交给自定义处理）→ 维护追平状态」。默认接入方声明镜像表定义并开启域；不需要落库时改配 `writer=custom` 并注册 `ChangeHandler`。
 
 ## 1. 引入依赖
 
@@ -596,7 +596,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 </dependency>
 ```
 
-引入这一个依赖即可，不需要额外引入其他消费端模块或手工组装消费线程/写入器。接入工程需要提供 `DataSource` 与 JDBC 驱动；不需要 Redis。
+引入这一个依赖即可，不需要额外引入其他消费端模块或手工组装消费线程/写入器。默认 `writer=jdbc` 时接入工程需要提供 `DataSource` 与 JDBC 驱动；某域 `writer=custom` 且该域不写镜像表时，该域不要求数据源。不需要 Redis。
 
 ## 2. 声明数据域与镜像表
 
@@ -691,6 +691,7 @@ data-sync:
         enabled: true
         # topic: bus.v1.example-product       # 默认按域名与模式推导
         # group-id: example-consumer.example-product  # 默认 {spring.application.name}.{domain}
+        # writer: jdbc                        # 默认写镜像表；custom 不写镜像表，改调 ChangeHandler
         # table: mirror_example_product       # 覆盖 MirrorDefinition 的默认表名
         # data-source: primary                # 指定数据源 Bean 名，默认主数据源
         # schema-update: true                 # 默认 true
@@ -759,7 +760,59 @@ public class MirrorService {
 - **失败退避**：写入失败停在本批、`seek` 回首条、按指数退避（1s 起，上限 `retry-backoff-max`，默认 30s）重试，不提交位点；连续失败达到 `alert-after-failures` 输出「数据同步 {domain}告警」错误日志。**某次失败算出的等待达到上限后**改为逐条解析与写入，仍失败的记录记错误日志并跳过，同批其余消息照常写入后再提交位点。消费端不落死信表、不提供人工重放；需要补数据时由生产端发起全量重发。
 - **提交失败 / 线程异常**：消费线程意外异常会记录告警并按退避重建消费者；切换/重新分配位点按 Kafka 语义处理。
 
-## 8. 消息日志回调
+## 8. 自定义处理（不写镜像表）
+
+默认 `writer=jdbc`：starter 按 `MirrorDefinition` 写镜像表，现有接入方式不变。
+
+某域只想拿到变更后自行判断、回调或做其他处理、不落镜像表时：
+
+1. 配置 `data-sync.consumer.domains.{domain}.writer=custom`。
+2. 注册该域的 `ChangeHandler<P>` Bean。未注册时启动失败。
+
+```java
+@Bean
+ChangeHandler<ExampleProduct> exampleProductHandler() {
+    return new ChangeHandler<>() {
+        @Override
+        public DomainKey<ExampleProduct> domain() {
+            return ExampleProduct.PRODUCT;
+        }
+
+        @Override
+        public int deleted(ExampleProduct payload) {
+            return payload == null || payload.getIsDeleted() == null ? 0 : payload.getIsDeleted();
+        }
+
+        @Override
+        public void handle(List<Change<ExampleProduct>> changes) {
+            for (Change<ExampleProduct> change : changes) {
+                // 自行判断或回调。失败抛异常，starter 按写入失败同样退避重试。
+            }
+        }
+    };
+}
+```
+
+```yaml
+data-sync:
+  consumer:
+    bootstrap-servers: 127.0.0.1:9092
+    domains:
+      example-product:
+        enabled: true
+        writer: custom
+```
+
+约定：
+
+- `writer=custom` 时不写镜像表、不执行该域 `schema-update`，也不要求 `DataSource` 或 `MirrorDefinition`。若仍注册了该域 `MirrorDefinition`，只用它的快照类型与删除标记解析消息。
+- 未配 `MirrorDefinition` 时，用 `ChangeHandler.domain()` 确定快照类型，删除标记取 `ChangeHandler.deleted`（默认 0）。需要正确识别快照里的逻辑删除时请覆盖 `deleted`。
+- `handle` 在消费线程上同步执行。失败必须抛出，由 starter 按现有退避重试；不要吞异常或丢进异步线程后返回。
+- 位点提交失败或重平衡后同一批可能再次送达，处理必须幂等。消费线程没有登录上下文，租户用 `change.getTenantId()`。
+- `writer=jdbc` 时若也注册了该域 `ChangeHandler`，镜像写入成功后再调用 `handle`，便于落库后判断或回调。处理失败会重试整批，镜像写入靠版本条件保持幂等。
+- `ConsumeLogCallback` 仍是处理成功后的日志回调，异常会被忽略。业务判断与可失败回调请用 `ChangeHandler`。
+
+## 9. 消息日志回调
 
 默认实现 `DefaultConsumeLogCallback` 每批处理完成后打印本批条数与消息 ID。单条消息的业务标识只在 debug 输出，不打印 payload 原文。需要自定义日志格式或增强内容时，注册自己的 `ConsumeLogCallback` Bean 覆盖默认实现：
 
@@ -786,21 +839,21 @@ ConsumeLogCallback myConsumeLogCallback() {
 
 回调约定：
 
-- `onReceived(ConsumedMessage)`：消息解析并写入成功后逐条调用；失败重试不会重复回调，被跳过的消息不回调。
-- `onBatch(ConsumedBatch)`：`ConsumeLogCallback` 的默认方法，每批处理完成后调用一次；提供 `domain`、`topic`、`count`（本批消息条数，含因无法解析或写入失败被跳过的消息）、`ids`（本批已写入消息的聚合主键列表）。
+- `onReceived(ConsumedMessage)`：消息解析并处理成功后逐条调用；失败重试不会重复回调，被跳过的消息不回调。
+- `onBatch(ConsumedBatch)`：`ConsumeLogCallback` 的默认方法，每批处理完成后调用一次；提供 `domain`、`topic`、`count`（本批消息条数，含因无法解析或处理失败被跳过的消息）、`ids`（本批已处理消息的聚合主键列表）。
 - 回调在消费线程上执行，多域开启时同一 Bean 会被多个消费线程并发调用，实现必须线程安全且不得阻塞。
 - 位点提交失败或重平衡重投时同一条消息可能再次回调，实现需能容忍重复。
-- 回调抛出的异常会被忽略并汇总成一条警告日志，不影响写入与位点提交。
+- 回调抛出的异常会被忽略并汇总成一条警告日志，不影响处理与位点提交。业务判断请用 `ChangeHandler`。
 - `ConsumedMessage` 只携带消息元数据与解析后的 `Change`，不携带原始 JSON；自定义日志不得把 payload 中的 L3/L4 敏感字段原文写进日志。
 
-## 9. ID 模式（按域可选）
+## 10. ID 模式（按域可选）
 
 默认 PAYLOAD 模式下，事务内完整快照进 outbox 与 Kafka，消费端直接写镜像表。按域可切换为 ID 模式：事务内只登记主键，提交后由生产端 starter 回调该域 `DataDomain.loadSnapshot`，再把完整快照投到 Kafka。两种模式消费端收到的都是完整业务行，消费端保持默认 PAYLOAD。
 
 - 生产端：`bus.payload-mode: ID` 或 `bus.domain-payload-modes.<domain>: ID`。实时发布与回填在事务内都不读取完整快照；outbox 的 `payload_json` 为 `{}`。relay 领取后按主键批量回查，`DELETE` 不回查。回查失败或缺行不会投递空消息。
 - 消费端：不必改 `payload-mode`，也不必实现 `SnapshotLoader`。详情域与商品域一样，用消息里的完整快照写镜像表。
 
-## 10. 消费端配置项
+## 11. 消费端配置项
 
 前缀 `data-sync.consumer`。
 
@@ -815,15 +868,16 @@ ConsumeLogCallback myConsumeLogCallback() {
 | `data-sync.consumer.domains.{domain}.enabled` | `false` | 是否开启该域消费 |
 | `data-sync.consumer.domains.{domain}.topic` | `bus.v1.{domain}` | 订阅 topic；长度 ≤ 128 |
 | `data-sync.consumer.domains.{domain}.group-id` | `{spring.application.name}.{domain}` | 消费组；长度 ≤ 128，不同服务不得共用 |
-| `data-sync.consumer.domains.{domain}.table` | 定义里的 `table` | 覆盖镜像表名，可带库名 |
-| `data-sync.consumer.domains.{domain}.data-source` | 主数据源 | 指定数据源 Bean 名 |
-| `data-sync.consumer.domains.{domain}.schema-update` | `true` | 启动建表/补缺列缺索引 |
+| `data-sync.consumer.domains.{domain}.writer` | `jdbc` | `jdbc` 写镜像表；`custom` 不写镜像表，改调该域 `ChangeHandler` |
+| `data-sync.consumer.domains.{domain}.table` | 定义里的 `table` | 覆盖镜像表名，可带库名。仅 `writer=jdbc` 生效 |
+| `data-sync.consumer.domains.{domain}.data-source` | 主数据源 | 指定数据源 Bean 名。仅 `writer=jdbc` 生效 |
+| `data-sync.consumer.domains.{domain}.schema-update` | `true` | 启动建表/补缺列缺索引。仅 `writer=jdbc` 生效 |
 | `data-sync.consumer.domains.{domain}.rebuild` | `false` | 重建镜像表后置 true，追平后改回 |
 | `data-sync.consumer.domains.{domain}.payload-mode` | `PAYLOAD` | 默认即可。生产端 ID 模式投递的也是完整快照 |
 
-启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；开启的域必须有 `MirrorDefinition`；多个同域 `MirrorDefinition` 重复注册会在启动失败。
+启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；`writer` 只能是 `jdbc` 或 `custom`；`writer=jdbc`（默认）时开启的域必须有 `MirrorDefinition`；`writer=custom` 时必须有该域 `ChangeHandler`；多个同域 `MirrorDefinition` 或 `ChangeHandler` 重复注册会在启动失败。
 
-## 11. 消费端可观测
+## 12. 消费端可观测
 
 - 指标前缀 `data-sync.consumer.{domain}`（需要 `MeterRegistry`）：
   - `.lag`：本实例分区未消费条数之和（未知 -1）
@@ -834,14 +888,15 @@ ConsumeLogCallback myConsumeLogCallback() {
 - 健康检查项：`data-sync.consumer.health-enabled=true` 时注册 `dataSync`，详情包含 `lag`、`consecutiveFailures`、`lastError`。
 - 失败日志关键字：「数据同步 {domain}告警」（连续失败/跳过消息/消费线程异常）、「数据同步 {domain} →」（正常推进信息）。
 
-## 12. 消费端扩展点
+## 13. 消费端扩展点
 
-### 12.1 扩展点总览
+### 13.1 扩展点总览
 
 | 扩展点 | 方式 | 是否可替换默认实现 | 说明 |
 |---|---|---|---|
-| 镜像表结构/列映射 | `MirrorDefinition` Builder | 必须提供（每个消费域一个） | 表名、主键、业务列、删除标记、DDL；总线保留列不可映射 |
-| 消费域 | 注册多个 `MirrorDefinition` Bean + `domains.{domain}` | 配置 | 每个域独立消费线程、状态、指标 |
+| 镜像表结构/列映射 | `MirrorDefinition` Builder | `writer=jdbc`（默认）时每个消费域一个 | 表名、主键、业务列、删除标记、DDL；总线保留列不可映射 |
+| 自定义处理 | 该域 `writer=custom` + `ChangeHandler` Bean | `writer=custom` 时必须提供 | 不写镜像表，由接入方判断、回调或其他处理；失败抛异常触发重试 |
+| 消费域 | 注册多个 `MirrorDefinition` 或 `ChangeHandler` Bean + `domains.{domain}` | 配置 | 每个域独立消费线程、状态、指标 |
 | 表名覆盖 | `domains.{domain}.table` | 配置 | 不改代码即可映射到不同镜像表，可带库名 |
 | 数据源 | `domains.{domain}.data-source` 或提供 `DataSource` Bean | 配置 | 多库场景按域指定数据源 |
 | 消息日志 | 自定义 `ConsumeLogCallback` Bean | 是（`@ConditionalOnMissingBean`） | 替换默认日志实现；必须线程安全、不阻塞、容忍重复 |
@@ -850,7 +905,7 @@ ConsumeLogCallback myConsumeLogCallback() {
 | 指标 | 提供 `MeterRegistry` Bean | 可选 | 自动注册消费端指标 |
 | Kafka 原生配置 | `data-sync.consumer.kafka-properties` | 配置 | 认证/SSL/拦截器等；提交方式、起始位点、反序列化器与 `max.poll.records` 固定 |
 
-### 12.2 场景一：镜像表新增列或索引
+### 13.2 场景一：镜像表新增列或索引
 
 1. 在 `MirrorDefinition` 中追加 `.column("new_col", ExampleProduct::getNewField)`。
 2. 在 `MirrorDefinition.ddl` 指向的脚本里同位置追加一行列定义（或索引定义）。
@@ -859,7 +914,7 @@ ConsumeLogCallback myConsumeLogCallback() {
 
 注意：不要映射总线保留列（`tenant_id`、`is_deleted`、`occurred_at`、`aggregate_version`、`synced_time`）与主键列，否则 `MirrorDefinition.build()` 直接失败；新列必须允许 NULL。
 
-### 12.3 场景二：多域、多数据源、表名覆盖
+### 13.3 场景二：多域、多数据源、表名覆盖
 
 多个域只需注册多个 `MirrorDefinition` Bean，并在配置里逐个开启：
 
@@ -887,7 +942,7 @@ public class ConsumerDataSources {
 
 starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `DataSourceTransactionManager`，无需手工声明事务管理器；不同域消费线程互不阻塞，状态与指标按域隔离。覆盖表名时 `MirrorDefinition.ddl` 脚本里仍写默认表名，starter 用脚本中的表定义创建/补列到覆盖后的表。
 
-### 12.4 场景三：替换默认消息日志
+### 13.4 场景三：替换默认消息日志
 
 默认回调在每批结束后打印条数与消息 ID，单条明细只在 debug 输出。需要接入审计、链路或自定义格式时注册自己的 `ConsumeLogCallback` Bean（完整示例见第 8 节），注意：
 
@@ -895,14 +950,18 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 - 回调在消费线程执行且多域共享同一个 Bean，必须线程安全、不能阻塞；同一条消息可能因重投再次回调。
 - 只打印业务标识，禁止输出 payload 中的 L3/L4 敏感字段；回调异常会被捕获，不影响写入与位点提交。
 
-### 12.5 场景四：自定义健康检查与完整接管消费装配
+### 13.5 场景四：不写镜像表，只做自定义处理
+
+见第 8 节。该域配置 `writer=custom` 并注册 `ChangeHandler` 后，starter 仍负责订阅、解析、退避重试、位点提交与追平，但不写镜像表。
+
+### 13.6 场景五：自定义健康检查与完整接管消费装配
 
 - 替换健康检查项：注册名为 `dataSync` 的 `CompositeHealthContributor` Bean；默认健康检查项只在 `data-sync.consumer.health-enabled=true` 时创建且带 `@ConditionalOnMissingBean(name="dataSync")`，自定义同名 Bean 会覆盖默认实现（装配条件以 `DataSyncConsumerAutoConfiguration` 为准）。
 - 完整接管：`DataSyncConsumers` Bean 带 `@ConditionalOnMissingBean`，高级场景可提供自己的实例。注意 `DataSyncConsumersFactory` 是包内实现（非公开扩展点），自行实现时必须保持 `status(domain)`/`statuses()` 语义、实现 `SmartLifecycle` 启停，并自行承担消费循环、状态与指标注册；一般接入无需走到这一步。
 
-### 12.6 消费端不可扩展的边界
+### 13.7 消费端不可扩展的边界
 
-- 写入器固定为通用 JDBC 写入器（`JdbcChangeWriter`），未暴露自定义 `ChangeWriter` Bean；如需额外派生逻辑，建议在业务侧基于镜像表或数据库触发器实现，不要绕过版本条件直接写镜像表。
+- 默认写入器仍是通用 JDBC 写入器（`JdbcChangeWriter`）。跳过镜像写入或在落库后追加处理，使用公开的 `ChangeHandler`，不要依赖内部 `ChangeWriter`。自行写镜像表时不要绕过版本条件。
 - 没有消费端死信表或人工重放 SPI；需要补数据时由生产端走全量重发。
 - `batch-size`、`retry-backoff-max`、`alert-after-failures` 只有全局配置，不能按域单独覆盖；`poll-timeout` 当前未对外暴露配置。
 - 消费组自动提交、起始位点（`earliest`）、String 反序列化器与 `max.poll.records` 由 starter 固定，不能通过 `kafka-properties` 覆盖。
@@ -1180,4 +1239,4 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
 - **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
 - **消费端不落死信、不提供人工重放**：补数据走生产端全量重发。
-- **消费端写入器不可替换**：固定为 `JdbcChangeWriter`，扩展点集中在 `MirrorDefinition`、`ConsumeLogCallback` 与配置。
+- **消费端默认写镜像表**：`writer=jdbc` 使用 `JdbcChangeWriter`。不落库的自定义处理把该域配成 `writer=custom` 并注册 `ChangeHandler`。

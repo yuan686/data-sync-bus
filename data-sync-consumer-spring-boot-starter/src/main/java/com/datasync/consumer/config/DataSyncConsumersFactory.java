@@ -5,6 +5,7 @@ import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
 import com.datasync.common.PayloadMode;
 import com.datasync.consumer.Change;
+import com.datasync.consumer.ChangeHandler;
 import com.datasync.consumer.ConsumeLogCallback;
 import com.datasync.consumer.DataSyncConsumers;
 import com.datasync.consumer.DataSyncConsumers.SyncConsumer;
@@ -45,6 +46,9 @@ import java.util.function.Supplier;
  */
 class DataSyncConsumersFactory {
 
+    private static final String WRITER_JDBC = "jdbc";
+    private static final String WRITER_CUSTOM = "custom";
+
     private final DataSyncConsumerProperties properties;
     private final String applicationName;
     private final BeanFactory beans;
@@ -61,6 +65,7 @@ class DataSyncConsumersFactory {
     DataSyncConsumers create(List<MirrorDefinition<?>> definitions) {
         Map<String, MirrorDefinition<?>> mirrors = index(definitions, MirrorDefinition::domain);
         Map<String, SnapshotLoader<?>> loaders = snapshotLoaders();
+        Map<String, ChangeHandler<?>> handlers = changeHandlers();
         Map<String, SyncConsumer> consumers = new LinkedHashMap<>();
         if (properties.getBatchSize() < 1 || properties.getBatchSize() > 1000) {
             throw new IllegalStateException("data-sync.consumer.batch-size 必须在 1 到 1000 之间");
@@ -75,12 +80,32 @@ class DataSyncConsumersFactory {
             if (resolved.getPayloadMode().idMode() && loader == null) {
                 throw new IllegalStateException("数据域 " + name + " 为 ID 模式，必须提供 SnapshotLoader");
             }
+            String writer = writerMode(name, config);
+            ChangeHandler<?> handler = handlers.get(name);
+            if (WRITER_CUSTOM.equals(writer)) {
+                if (handler == null) {
+                    throw new IllegalStateException("数据域 " + name + " 配置了 writer=custom，必须注册 ChangeHandler");
+                }
+                consumers.put(name, custom(handler, mirrors.get(name), resolved, loader));
+                return;
+            }
             if (!mirrors.containsKey(name)) {
                 throw new IllegalStateException("数据域 " + name + " 已开启消费，但没有对应的 MirrorDefinition");
             }
-            consumers.put(name, mirror(mirrors.get(name), config, resolved, loader));
+            consumers.put(name, mirror(mirrors.get(name), config, resolved, loader, handler));
         });
         return new DataSyncConsumers(consumers);
+    }
+
+    private static String writerMode(String name, DataSyncConsumerProperties.Domain config) {
+        String writer = config.getWriter();
+        if (!StringUtils.hasText(writer) || WRITER_JDBC.equalsIgnoreCase(writer)) {
+            return WRITER_JDBC;
+        }
+        if (WRITER_CUSTOM.equalsIgnoreCase(writer)) {
+            return WRITER_CUSTOM;
+        }
+        throw new IllegalStateException("数据域 " + name + " 的 writer 只能是 jdbc 或 custom，当前=" + writer);
     }
 
     private static <T> Map<String, T> index(List<T> items, Function<T, DomainKey<?>> domainOf) {
@@ -106,8 +131,20 @@ class DataSyncConsumersFactory {
     }
 
     @SuppressWarnings("unchecked")
+    private Map<String, ChangeHandler<?>> changeHandlers() {
+        Map<String, ChangeHandler<?>> indexed = new LinkedHashMap<>();
+        beans.getBeanProvider(ChangeHandler.class).orderedStream().forEach(handler -> {
+            String name = handler.domain().name();
+            if (indexed.putIfAbsent(name, handler) != null) {
+                throw new IllegalStateException("数据域 " + name + " 重复注册 ChangeHandler");
+            }
+        });
+        return indexed;
+    }
+
+    @SuppressWarnings("unchecked")
     private <P> SyncConsumer mirror(MirrorDefinition<P> definition, DataSyncConsumerProperties.Domain config,
-                                    ConsumerProperties resolved, SnapshotLoader<?> loader) {
+                                    ConsumerProperties resolved, SnapshotLoader<?> loader, ChangeHandler<?> handler) {
         JdbcTemplate jdbc = jdbcTemplate(config);
         if (jdbc == null) {
             throw new IllegalStateException("数据域 " + resolved.getDomain() + " 写镜像表需要 DataSource");
@@ -121,15 +158,58 @@ class DataSyncConsumersFactory {
         }
         ChangeWriter<Change<P>> writer = new JdbcChangeWriter<>(jdbc, table, definition.keyColumn(),
                 definition.columns(), new TransactionTemplate(transactionManager(jdbc.getDataSource())));
+        ChangeHandler<P> typed = typedHandler(definition.domain(), handler);
+        if (typed != null) {
+            ChangeWriter<Change<P>> jdbcWriter = writer;
+            writer = changes -> {
+                jdbcWriter.upsertBatch(changes);
+                typed.handle(changes);
+            };
+        }
         SyncStatus status = new SyncStatus();
-        return consumer(definition.domain(), definition.deletedFlag(), writer, config, resolved, jdbc, status,
+        return consumer(definition.domain(), definition.deletedFlag(), writer, resolved, status,
                 metrics(resolved, status), (SnapshotLoader<P>) loader);
     }
 
+    @SuppressWarnings("unchecked")
+    private <P> SyncConsumer custom(ChangeHandler<?> handler, MirrorDefinition<?> definition,
+                                    ConsumerProperties resolved, SnapshotLoader<?> loader) {
+        DomainKey<P> domain;
+        Function<P, Integer> deletedFlag;
+        if (definition != null) {
+            if (!definition.domain().payloadType().equals(handler.domain().payloadType())) {
+                throw new IllegalStateException("数据域 " + resolved.getDomain()
+                        + " 的 MirrorDefinition 与 ChangeHandler 快照类型不一致");
+            }
+            domain = (DomainKey<P>) definition.domain();
+            deletedFlag = ((MirrorDefinition<P>) definition).deletedFlag();
+        } else {
+            domain = (DomainKey<P>) handler.domain();
+            ChangeHandler<P> typed = (ChangeHandler<P>) handler;
+            deletedFlag = payload -> typed.deleted(payload);
+        }
+        ChangeHandler<P> typed = (ChangeHandler<P>) handler;
+        ChangeWriter<Change<P>> writer = typed::handle;
+        SyncStatus status = new SyncStatus();
+        return consumer(domain, deletedFlag, writer, resolved, status, metrics(resolved, status),
+                (SnapshotLoader<P>) loader);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <P> ChangeHandler<P> typedHandler(DomainKey<P> domain, ChangeHandler<?> handler) {
+        if (handler == null) {
+            return null;
+        }
+        if (!domain.payloadType().equals(handler.domain().payloadType())) {
+            throw new IllegalStateException("数据域 " + domain.name()
+                    + " 的 MirrorDefinition 与 ChangeHandler 快照类型不一致");
+        }
+        return (ChangeHandler<P>) handler;
+    }
+
     private <P> SyncConsumer consumer(DomainKey<P> domain, Function<P, Integer> deletedFlag,
-                                      ChangeWriter<Change<P>> writer, DataSyncConsumerProperties.Domain config,
-                                      ConsumerProperties resolved, JdbcTemplate jdbc, SyncStatus status,
-                                      SyncMetrics metrics, SnapshotLoader<P> loader) {
+                                      ChangeWriter<Change<P>> writer, ConsumerProperties resolved,
+                                      SyncStatus status, SyncMetrics metrics, SnapshotLoader<P> loader) {
         Class<P> type = domain.payloadType();
         PayloadMode mode = resolved.getPayloadMode();
         Function<String, Change<P>> parser = json -> {

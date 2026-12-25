@@ -64,6 +64,15 @@ class DataSyncConsumerAutoConfigurationTest {
     }
 
     @Test
+    void failsStartupWhenCustomWriterHasNoHandler() {
+        runner.withPropertyValues("data-sync.consumer.bootstrap-servers=localhost:9092",
+                        "data-sync.consumer.domains.asset-category.enabled=true",
+                        "data-sync.consumer.domains.asset-category.writer=custom")
+                .run(context -> assertThat(context).hasFailed().getFailure()
+                        .rootCause().hasMessageContaining("ChangeHandler"));
+    }
+
+    @Test
     void derivesTopicAndGroupAndAllowsOverride() {
         runner.withPropertyValues("data-sync.consumer.bootstrap-servers=localhost:9092",
                         "data-sync.consumer.batch-size=50",
@@ -74,6 +83,7 @@ class DataSyncConsumerAutoConfigurationTest {
                     DataSyncConsumerProperties properties = context.getBean(DataSyncConsumerProperties.class);
                     ConsumerProperties category = properties.resolve("asset-category", "demo");
                     assertThat(properties.getDomains().get("asset-category").isSchemaUpdate()).isTrue();
+                    assertThat(properties.getDomains().get("asset-category").getWriter()).isEqualTo("jdbc");
                     assertThat(category.getTopic()).isEqualTo("bus.v1.asset-category");
                     assertThat(category.getGroupId()).isEqualTo("demo.asset-category");
                     assertThat(category.getBatchSize()).isEqualTo(50);

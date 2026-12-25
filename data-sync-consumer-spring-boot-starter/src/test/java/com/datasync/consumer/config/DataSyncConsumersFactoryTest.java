@@ -4,6 +4,8 @@ import com.datasync.common.DomainKey;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
 import com.datasync.common.Operation;
+import com.datasync.consumer.Change;
+import com.datasync.consumer.ChangeHandler;
 import com.datasync.consumer.DataSyncConsumers;
 import com.datasync.consumer.MirrorDefinition;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -21,6 +23,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -113,9 +117,41 @@ class DataSyncConsumersFactoryTest {
     }
 
     @Test
+    void customWriterHandlesWithoutWritingMirror() {
+        domain.setWriter("custom");
+        List<Long> handled = Collections.synchronizedList(new ArrayList<>());
+        start(List.of(), List.of(recordingHandler(handled)),
+                message(1, 1, "分类一", 0), message(2, 1, "分类二", 1));
+
+        await(() -> committed() == 2);
+
+        assertThat(handled).containsExactly(1L, 2L);
+        assertThat(names()).isEmpty();
+        await(() -> consumers.status(CATEGORY).isCaughtUp());
+    }
+
+    @Test
+    void jdbcWriterInvokesHandlerAfterMirrorWrite() {
+        List<Long> handled = Collections.synchronizedList(new ArrayList<>());
+        start(List.of(mirror()), List.of(recordingHandler(handled)), message(1, 1, "分类一", 0));
+
+        await(() -> committed() == 1);
+
+        assertThat(names()).containsExactly("分类一");
+        assertThat(handled).containsExactly(1L);
+    }
+
+    @Test
     void failsFastOnMisconfiguration() {
         assertThatThrownBy(() -> create(dataSource, List.of()))
                 .hasMessageContaining("没有对应的 MirrorDefinition");
+        domain.setWriter("custom");
+        assertThatThrownBy(() -> create(dataSource, List.of()))
+                .hasMessageContaining("必须注册 ChangeHandler");
+        domain.setWriter("memory");
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("writer 只能是 jdbc 或 custom");
+        domain.setWriter("jdbc");
         assertThatThrownBy(() -> create(dataSource, List.of(mirror(), mirror())))
                 .hasMessageContaining("重复注册");
         assertThatThrownBy(() -> create(null, List.of(mirror()))).hasMessageContaining("需要 DataSource");
@@ -137,6 +173,10 @@ class DataSyncConsumersFactoryTest {
     }
 
     private void start(List<MirrorDefinition<?>> definitions, String... messages) {
+        start(definitions, List.of(), messages);
+    }
+
+    private void start(List<MirrorDefinition<?>> definitions, List<ChangeHandler<?>> handlers, String... messages) {
         kafka.updatePartitions(TP.topic(), List.of(new PartitionInfo(TP.topic(), 0, Node.noNode(), null, null)));
         kafka.updateBeginningOffsets(Map.of(TP, 0L));
         kafka.updateEndOffsets(Map.of(TP, (long) messages.length));
@@ -146,17 +186,39 @@ class DataSyncConsumersFactoryTest {
                 kafka.addRecord(new ConsumerRecord<>(TP.topic(), 0, i, "k", messages[i]));
             }
         });
-        consumers = create(dataSource, definitions);
+        consumers = create(dataSource, definitions, handlers);
         consumers.start();
     }
 
     private DataSyncConsumers create(DataSource source, List<MirrorDefinition<?>> definitions) {
+        return create(source, definitions, List.of());
+    }
+
+    private DataSyncConsumers create(DataSource source, List<MirrorDefinition<?>> definitions,
+                                     List<ChangeHandler<?>> handlers) {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         if (source != null) {
             beans.registerSingleton("dataSource", source);
         }
+        for (int i = 0; i < handlers.size(); i++) {
+            beans.registerSingleton("changeHandler" + i, handlers.get(i));
+        }
         return new DataSyncConsumersFactory(properties, "demo", beans, resolved -> () -> kafka)
                 .create(definitions);
+    }
+
+    private static ChangeHandler<Category> recordingHandler(List<Long> handled) {
+        return new ChangeHandler<>() {
+            @Override
+            public DomainKey<Category> domain() {
+                return CATEGORY;
+            }
+
+            @Override
+            public void handle(List<Change<Category>> changes) {
+                changes.forEach(change -> handled.add(change.getId()));
+            }
+        };
     }
 
     private long committed() {
