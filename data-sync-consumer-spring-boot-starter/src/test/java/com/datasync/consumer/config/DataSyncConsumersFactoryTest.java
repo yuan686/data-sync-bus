@@ -118,7 +118,6 @@ class DataSyncConsumersFactoryTest {
 
     @Test
     void customWriterHandlesWithoutWritingMirror() {
-        domain.setWriter("custom");
         List<Long> handled = Collections.synchronizedList(new ArrayList<>());
         start(List.of(), List.of(recordingHandler(handled)),
                 message(1, 1, "分类一", 0), message(2, 1, "分类二", 1));
@@ -208,17 +207,7 @@ class DataSyncConsumersFactoryTest {
     }
 
     private static ChangeHandler<Category> recordingHandler(List<Long> handled) {
-        return new ChangeHandler<>() {
-            @Override
-            public DomainKey<Category> domain() {
-                return CATEGORY;
-            }
-
-            @Override
-            public void handle(List<Change<Category>> changes) {
-                changes.forEach(change -> handled.add(change.getId()));
-            }
-        };
+        return ChangeHandler.of(CATEGORY, change -> handled.add(change.getId()));
     }
 
     private long committed() {

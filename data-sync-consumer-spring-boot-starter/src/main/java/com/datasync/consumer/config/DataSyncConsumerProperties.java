@@ -54,8 +54,9 @@ public class DataSyncConsumerProperties {
         /** 数据源 Bean 名。默认主数据源。 */
         private String dataSource;
         /**
-         * 消费处理方式。默认 {@code jdbc}：按 {@code MirrorDefinition} 写镜像表。
-         * {@code custom}：不写镜像表，必须注册该域的 {@code ChangeHandler}。
+         * 消费处理方式。默认 {@code jdbc}：有 {@code MirrorDefinition} 时写镜像表。
+         * 未注册镜像定义但注册了该域 {@code ChangeHandler} 时，即使保持默认也会走自定义处理。
+         * {@code custom}：明确不写镜像表，必须注册该域的 {@code ChangeHandler}。
          */
         private String writer = "jdbc";
         /** 启动时建表并补齐缺失的列和索引，不删表、不删列、不改已有列。默认 {@code true}。仅 {@code writer=jdbc} 生效。 */

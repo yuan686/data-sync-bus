@@ -82,7 +82,7 @@ class DataSyncConsumersFactory {
             }
             String writer = writerMode(name, config);
             ChangeHandler<?> handler = handlers.get(name);
-            if (WRITER_CUSTOM.equals(writer)) {
+            if (customMode(writer, handler, mirrors.containsKey(name))) {
                 if (handler == null) {
                     throw new IllegalStateException("数据域 " + name + " 配置了 writer=custom，必须注册 ChangeHandler");
                 }
@@ -106,6 +106,14 @@ class DataSyncConsumersFactory {
             return WRITER_CUSTOM;
         }
         throw new IllegalStateException("数据域 " + name + " 的 writer 只能是 jdbc 或 custom，当前=" + writer);
+    }
+
+    /** 显式 custom，或未声明镜像表但注册了处理器时，走自定义处理、不写镜像表。 */
+    private static boolean customMode(String writer, ChangeHandler<?> handler, boolean hasMirror) {
+        if (WRITER_CUSTOM.equals(writer)) {
+            return true;
+        }
+        return handler != null && !hasMirror;
     }
 
     private static <T> Map<String, T> index(List<T> items, Function<T, DomainKey<?>> domainOf) {
@@ -176,6 +184,7 @@ class DataSyncConsumersFactory {
                                     ConsumerProperties resolved, SnapshotLoader<?> loader) {
         DomainKey<P> domain;
         Function<P, Integer> deletedFlag;
+        ChangeHandler<P> typed = (ChangeHandler<P>) handler;
         if (definition != null) {
             if (!definition.domain().payloadType().equals(handler.domain().payloadType())) {
                 throw new IllegalStateException("数据域 " + resolved.getDomain()
@@ -185,10 +194,8 @@ class DataSyncConsumersFactory {
             deletedFlag = ((MirrorDefinition<P>) definition).deletedFlag();
         } else {
             domain = (DomainKey<P>) handler.domain();
-            ChangeHandler<P> typed = (ChangeHandler<P>) handler;
-            deletedFlag = payload -> typed.deleted(payload);
+            deletedFlag = typed::deleted;
         }
-        ChangeHandler<P> typed = (ChangeHandler<P>) handler;
         ChangeWriter<Change<P>> writer = typed::handle;
         SyncStatus status = new SyncStatus();
         return consumer(domain, deletedFlag, writer, resolved, status, metrics(resolved, status),

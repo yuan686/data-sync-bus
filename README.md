@@ -2,7 +2,7 @@
 
 主数据下发总线（Spring Boot Starter）。
 
-> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ。默认按聚合版本幂等写入自己的镜像表；也可把某域配成 `writer=custom`，不落镜像表，由接入方自行判断或回调。
+> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ。默认按聚合版本幂等写入自己的镜像表；也可只注册 `ChangeHandler`，不落镜像表，由接入方自行判断或回调。
 
 本仓库不实现任何业务，只把上面这件事封装成可复用的组件，让业务服务不必重复实现 outbox、重试、死信、回填、幂等消费与追平判断。
 
@@ -12,7 +12,7 @@
 - **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，`SELECT ... FOR UPDATE SKIP LOCKED` 领取，`aggregateId` 作为 Kafka key，保证同聚合有序。
 - **有界重试与死信**：可重试失败按指数退避 + 抖动重试；不可重试错误或重试超限进入死信表并保留原 `event_id`，支持人工重放。
 - **分块全量回填**：按「租户 → 范围 → 主键」三级游标分页读取当前快照，批量写 outbox 重发，支持定时/手动批次、速率控制、夜间窗口、背压与失败上限。
-- **消费端幂等写入**：默认接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。需要不落库的自定义处理时，把该域 `writer` 设为 `custom` 并注册 `ChangeHandler`。
+- **消费端幂等写入**：默认接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。需要不落库的自定义处理时，开启该域并注册 `ChangeHandler`。
 - **可观测**：Micrometer 指标（outbox lag / pending / dead / 消费 lag / 连续失败 / 端到端时延等）、「总线告警」日志、可选健康检查项与消息日志回调。
 
 ## 技术栈与运行要求
@@ -108,7 +108,7 @@ curl http://127.0.0.1:9991/api/v1/product-details
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
 </dependency>
 ```
 
@@ -584,7 +584,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 
 # 消费端 Starter 接入指南
 
-消费端 Starter 负责「订阅 MQ → 按版本幂等写入镜像表（或交给自定义处理）→ 维护追平状态」。默认接入方声明镜像表定义并开启域；不需要落库时改配 `writer=custom` 并注册 `ChangeHandler`。
+消费端 Starter 负责「订阅 MQ → 按版本幂等写入镜像表（或交给自定义处理）→ 维护追平状态」。默认接入方声明镜像表定义并开启域；不需要落库时开启该域并注册 `ChangeHandler`。
 
 ## 1. 引入依赖
 
@@ -592,11 +592,11 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
 </dependency>
 ```
 
-引入这一个依赖即可，不需要额外引入其他消费端模块或手工组装消费线程/写入器。默认 `writer=jdbc` 时接入工程需要提供 `DataSource` 与 JDBC 驱动；某域 `writer=custom` 且该域不写镜像表时，该域不要求数据源。不需要 Redis。
+引入这一个依赖即可，不需要额外引入其他消费端模块或手工组装消费线程/写入器。写镜像表时接入工程需要提供 `DataSource` 与 JDBC 驱动；某域只注册 `ChangeHandler`、不写镜像表时，该域不要求数据源。不需要 Redis。
 
 ## 2. 声明数据域与镜像表
 
@@ -691,7 +691,7 @@ data-sync:
         enabled: true
         # topic: bus.v1.example-product       # 默认按域名与模式推导
         # group-id: example-consumer.example-product  # 默认 {spring.application.name}.{domain}
-        # writer: jdbc                        # 默认写镜像表；custom 不写镜像表，改调 ChangeHandler
+        # writer: jdbc                        # 默认写镜像表；只注册 ChangeHandler 时自动改为自定义处理
         # table: mirror_example_product       # 覆盖 MirrorDefinition 的默认表名
         # data-source: primary                # 指定数据源 Bean 名，默认主数据源
         # schema-update: true                 # 默认 true
@@ -764,32 +764,14 @@ public class MirrorService {
 
 默认 `writer=jdbc`：starter 按 `MirrorDefinition` 写镜像表，现有接入方式不变。
 
-某域只想拿到变更后自行判断、回调或做其他处理、不落镜像表时：
-
-1. 配置 `data-sync.consumer.domains.{domain}.writer=custom`。
-2. 注册该域的 `ChangeHandler<P>` Bean。未注册时启动失败。
+某域只想拿到变更后自行判断、回调或做其他处理、不落镜像表时，开启该域并注册处理逻辑即可。不必写 `MirrorDefinition`、不必实现 Writer，也不必再配 `writer=custom`。
 
 ```java
 @Bean
 ChangeHandler<ExampleProduct> exampleProductHandler() {
-    return new ChangeHandler<>() {
-        @Override
-        public DomainKey<ExampleProduct> domain() {
-            return ExampleProduct.PRODUCT;
-        }
-
-        @Override
-        public int deleted(ExampleProduct payload) {
-            return payload == null || payload.getIsDeleted() == null ? 0 : payload.getIsDeleted();
-        }
-
-        @Override
-        public void handle(List<Change<ExampleProduct>> changes) {
-            for (Change<ExampleProduct> change : changes) {
-                // 自行判断或回调。失败抛异常，starter 按写入失败同样退避重试。
-            }
-        }
-    };
+    return ChangeHandler.of(ExampleProduct.PRODUCT, change -> {
+        // 自行判断或回调。失败抛异常，starter 按写入失败同样退避重试。
+    });
 }
 ```
 
@@ -800,13 +782,13 @@ data-sync:
     domains:
       example-product:
         enabled: true
-        writer: custom
 ```
 
 约定：
 
-- `writer=custom` 时不写镜像表、不执行该域 `schema-update`，也不要求 `DataSource` 或 `MirrorDefinition`。若仍注册了该域 `MirrorDefinition`，只用它的快照类型与删除标记解析消息。
-- 未配 `MirrorDefinition` 时，用 `ChangeHandler.domain()` 确定快照类型，删除标记取 `ChangeHandler.deleted`（默认 0）。需要正确识别快照里的逻辑删除时请覆盖 `deleted`。
+- 该域没有 `MirrorDefinition` 但注册了 `ChangeHandler` 时，不写镜像表、不执行 `schema-update`，也不要求 `DataSource`。也可显式写 `writer: custom`；此时必须有 `ChangeHandler`。
+- 若仍注册了该域 `MirrorDefinition` 且未把 `writer` 设为 `custom`，仍按默认写镜像表；需要只处理不落库时设 `writer: custom`。
+- 快照类型取 `ChangeHandler.domain()`。删除标记默认读 payload 的 `isDeleted`（`getIsDeleted()`、字段或 Map 键）；字段名不同时再覆盖 `deleted`。
 - `handle` 在消费线程上同步执行。失败必须抛出，由 starter 按现有退避重试；不要吞异常或丢进异步线程后返回。
 - 位点提交失败或重平衡后同一批可能再次送达，处理必须幂等。消费线程没有登录上下文，租户用 `change.getTenantId()`。
 - `writer=jdbc` 时若也注册了该域 `ChangeHandler`，镜像写入成功后再调用 `handle`，便于落库后判断或回调。处理失败会重试整批，镜像写入靠版本条件保持幂等。
@@ -868,14 +850,14 @@ ConsumeLogCallback myConsumeLogCallback() {
 | `data-sync.consumer.domains.{domain}.enabled` | `false` | 是否开启该域消费 |
 | `data-sync.consumer.domains.{domain}.topic` | `bus.v1.{domain}` | 订阅 topic；长度 ≤ 128 |
 | `data-sync.consumer.domains.{domain}.group-id` | `{spring.application.name}.{domain}` | 消费组；长度 ≤ 128，不同服务不得共用 |
-| `data-sync.consumer.domains.{domain}.writer` | `jdbc` | `jdbc` 写镜像表；`custom` 不写镜像表，改调该域 `ChangeHandler` |
+| `data-sync.consumer.domains.{domain}.writer` | `jdbc` | 有镜像定义时写镜像表。只注册 `ChangeHandler`、不注册镜像定义时自动改为自定义处理。`custom` 明确不写镜像表 |
 | `data-sync.consumer.domains.{domain}.table` | 定义里的 `table` | 覆盖镜像表名，可带库名。仅 `writer=jdbc` 生效 |
 | `data-sync.consumer.domains.{domain}.data-source` | 主数据源 | 指定数据源 Bean 名。仅 `writer=jdbc` 生效 |
 | `data-sync.consumer.domains.{domain}.schema-update` | `true` | 启动建表/补缺列缺索引。仅 `writer=jdbc` 生效 |
 | `data-sync.consumer.domains.{domain}.rebuild` | `false` | 重建镜像表后置 true，追平后改回 |
 | `data-sync.consumer.domains.{domain}.payload-mode` | `PAYLOAD` | 默认即可。生产端 ID 模式投递的也是完整快照 |
 
-启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；`writer` 只能是 `jdbc` 或 `custom`；`writer=jdbc`（默认）时开启的域必须有 `MirrorDefinition`；`writer=custom` 时必须有该域 `ChangeHandler`；多个同域 `MirrorDefinition` 或 `ChangeHandler` 重复注册会在启动失败。
+启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；`writer` 只能是 `jdbc` 或 `custom`；开启的域若既无 `MirrorDefinition` 也无 `ChangeHandler` 则启动失败；`writer=custom` 时必须有该域 `ChangeHandler`；多个同域 `MirrorDefinition` 或 `ChangeHandler` 重复注册会在启动失败。
 
 ## 12. 消费端可观测
 
@@ -895,7 +877,7 @@ ConsumeLogCallback myConsumeLogCallback() {
 | 扩展点 | 方式 | 是否可替换默认实现 | 说明 |
 |---|---|---|---|
 | 镜像表结构/列映射 | `MirrorDefinition` Builder | `writer=jdbc`（默认）时每个消费域一个 | 表名、主键、业务列、删除标记、DDL；总线保留列不可映射 |
-| 自定义处理 | 该域 `writer=custom` + `ChangeHandler` Bean | `writer=custom` 时必须提供 | 不写镜像表，由接入方判断、回调或其他处理；失败抛异常触发重试 |
+| 自定义处理 | `ChangeHandler.of` / `batch` 注册一个 Bean | 不写镜像表时必须提供 | 只写消费逻辑；失败抛异常触发重试 |
 | 消费域 | 注册多个 `MirrorDefinition` 或 `ChangeHandler` Bean + `domains.{domain}` | 配置 | 每个域独立消费线程、状态、指标 |
 | 表名覆盖 | `domains.{domain}.table` | 配置 | 不改代码即可映射到不同镜像表，可带库名 |
 | 数据源 | `domains.{domain}.data-source` 或提供 `DataSource` Bean | 配置 | 多库场景按域指定数据源 |
@@ -952,7 +934,7 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 
 ### 13.5 场景四：不写镜像表，只做自定义处理
 
-见第 8 节。该域配置 `writer=custom` 并注册 `ChangeHandler` 后，starter 仍负责订阅、解析、退避重试、位点提交与追平，但不写镜像表。
+见第 8 节。开启该域并注册 `ChangeHandler` 后，starter 仍负责订阅、解析、退避重试、位点提交与追平，但不写镜像表。
 
 ### 13.6 场景五：自定义健康检查与完整接管消费装配
 
@@ -1059,7 +1041,7 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 
 单元测试使用 JUnit 5 + Mockito + AssertJ；部分测试（如 `JdbcChangeWriterTest`、`ProducerSchemaInitializerMysqlTest`）依赖本机 MySQL（`LocalMysql` 测试辅助类），运行前请确认测试环境数据库可用或按测试说明跳过。
 
-发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.1`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
+发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.2`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
 
 ---
 
@@ -1239,4 +1221,4 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
 - **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
 - **消费端不落死信、不提供人工重放**：补数据走生产端全量重发。
-- **消费端默认写镜像表**：`writer=jdbc` 使用 `JdbcChangeWriter`。不落库的自定义处理把该域配成 `writer=custom` 并注册 `ChangeHandler`。
+- **消费端默认写镜像表**：有 `MirrorDefinition` 时使用 `JdbcChangeWriter`。不落库的自定义处理只需注册 `ChangeHandler`。

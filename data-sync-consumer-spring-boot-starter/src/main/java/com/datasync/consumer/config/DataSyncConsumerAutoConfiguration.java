@@ -18,7 +18,7 @@ import org.springframework.core.env.Environment;
 
 /**
  * 消费端装配。引入依赖后不会自动消费，只有 {@code domains.{domain}.enabled=true} 的域才启动线程。
- * 默认按 {@code MirrorDefinition} 写镜像表；{@code writer=custom} 时改为调用该域的 {@code ChangeHandler}。
+ * 默认按 {@code MirrorDefinition} 写镜像表；只注册 {@code ChangeHandler} 时改为自定义处理、不写镜像表。
  *
  * @author yuan686
  */
