@@ -66,6 +66,25 @@ class ProducerWiringTest {
     }
 
     @Test
+    void relayDomainSelectionKeepsWritingButOnlyStartsDeliveryForSelectedDomains() {
+        runner.withUserConfiguration(Infrastructure.class)
+                .withPropertyValues("bus.enabled=true", "bus.kafka.bootstrap-servers=localhost:9092",
+                        "bus.domains[0]=asset-name", "bus.domains[1]=asset-type",
+                        "bus.relay-domains[0]=asset-name")
+                .run(context -> {
+                    DomainRegistry registry = context.getBean(DomainRegistry.class);
+                    assertThat(context).hasNotFailed();
+                    assertThat(registry.workers()).hasSize(1);
+                    assertThat(registry.workers().get(0).isRunning()).isTrue();
+                    assertThat(registry.isDomainRunning("asset-name")).isTrue();
+                    assertThat(registry.isDomainRunning("asset-type")).isFalse();
+                    assertThat(registry.recorder("asset-type").isEnabled()).isTrue();
+                    assertThat(registry.startDomain("asset-type")).isFalse();
+                    assertThat(registry.startDomain("asset-name")).isTrue();
+                });
+    }
+
+    @Test
     void recorderIsInjectableAndNoopWhenBusDisabled() {
         runner.run(context -> {
             assertThat(context).hasNotFailed().hasSingleBean(ChangeRecorder.class).hasSingleBean(DomainRegistry.class);
@@ -141,6 +160,15 @@ class ProducerWiringTest {
                         "bus.domain=asset-name", "bus.publisher.batch-size=1001")
                 .run(context -> assertThat(context).hasFailed()
                         .getFailure().hasMessageContaining("batch-size"));
+    }
+
+    @Test
+    void messageLimitMustLeaveHeadroomBelowKafkaProducerRequestLimit() {
+        runner.withUserConfiguration(Infrastructure.class)
+                .withPropertyValues("bus.enabled=true", "bus.kafka.bootstrap-servers=localhost:9092",
+                        "bus.domain=asset-name", "bus.publisher.max-message-bytes=1048576")
+                .run(context -> assertThat(context).hasFailed()
+                        .getFailure().hasMessageContaining("max.request.size"));
     }
 
     @Test

@@ -6,12 +6,12 @@
     <parent>
         <groupId>io.github.yuan686</groupId>
         <artifactId>data-sync-bus</artifactId>
-        <version>1.0.2</version>
+        <version>1.0.3</version>
     </parent>
 
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
     <name>data-sync-consumer-spring-boot-starter</name>
-    <description>消费端 starter：按域定义装配消费线程、镜像表写入、状态、指标与健康检查</description>
+    <description>消费端 starter：按域定义装配消费线程、镜像表幂等写入（数据同步）或 ChangeHandler 自定义处理（消息通知）、状态、指标与健康检查</description>
 
     <dependencies>
         <dependency>

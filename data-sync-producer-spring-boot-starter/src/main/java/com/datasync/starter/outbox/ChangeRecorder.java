@@ -338,7 +338,8 @@ public class ChangeRecorder {
         String json = EnvelopeCodec.writePayload(snapshot);
         int bytes = json.getBytes(StandardCharsets.UTF_8).length;
         if (bytes > maxMessageBytes) {
-            throw new BusinessException("记录" + subject + "变更失败：快照超过 " + maxMessageBytes + " 字节");
+            throw new BusinessException("记录" + subject + "变更失败：快照 " + bytes
+                    + " 字节，超过域上限 " + maxMessageBytes + " 字节");
         }
         return json;
     }

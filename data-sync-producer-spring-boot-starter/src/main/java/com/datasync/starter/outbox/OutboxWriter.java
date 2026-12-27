@@ -1,17 +1,21 @@
 package com.datasync.starter.outbox;
 
 import com.datasync.common.ChangeSource;
+import com.datasync.common.Operation;
 import com.datasync.common.PayloadMode;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.OutboxEntry;
 import com.datasync.starter.mapper.AggregateVersionMapper;
 import com.datasync.starter.republish.RealtimeOverrideTracker;
+import com.datasync.starter.support.BusinessException;
 import com.datasync.starter.support.SnowflakeIdGenerator;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -73,8 +77,28 @@ public class OutboxWriter {
 
     @Transactional(rollbackFor = Exception.class)
     public int write(String domain, Long tenantId, Map<Long, OutboxWrite> items, ChangeSource source, String traceId) {
+        return writeRows(domain, tenantId, items, source, traceId).size();
+    }
+
+    /**
+     * 登记一条独立业务事件，不与同事务其它事件合并，便于一次业务动作发布多条事件。
+     * 调用方负责载荷编码与 PAYLOAD 模式校验。
+     *
+     * @return 事务内生成的稳定事件 ID，即 outbox 主键
+     */
+    public String appendEvent(String domain, Long tenantId, Long eventKey, String payloadJson) {
+        String trace = MDC.get("traceId");
+        List<OutboxEntry> rows = writeRows(domain, tenantId,
+                Map.of(eventKey, new OutboxWrite(Operation.UPDATE, payloadJson)), ChangeSource.CHANGE,
+                trace == null || trace.isBlank() ? null : trace);
+        return rows.get(0).getEventId();
+    }
+
+    private List<OutboxEntry> writeRows(String domain, Long tenantId, Map<Long, OutboxWrite> items,
+                                        ChangeSource source, String traceId) {
         requireTransaction();
         PayloadMode mode = properties == null ? PayloadMode.PAYLOAD : properties.payloadMode(domain);
+        validatePayloadSize(domain, items, mode);
         Map<Long, Long> versions = versionMapper.incrementAndGetBatch(domain, items.keySet(), ids::nextId, VERSION_CHUNK);
         List<OutboxEntry> rows = new ArrayList<>(items.size());
         items.forEach((aggregateId, item) -> {
@@ -115,7 +139,24 @@ public class OutboxWriter {
                 }
             }
         }
-        return rows.size();
+        return rows;
+    }
+
+    /**
+     * 在推进聚合版本前拒绝超限载荷。回填与实时写入共用该检查，避免超限行先入库再被 relay 转入死信。
+     */
+    private void validatePayloadSize(String domain, Map<Long, OutboxWrite> items, PayloadMode mode) {
+        if (properties == null || mode.idMode() || items.isEmpty()) {
+            return;
+        }
+        int limit = properties.maxMessageBytes(domain);
+        for (OutboxWrite item : items.values()) {
+            int bytes = item.payloadJson() == null ? 0 : item.payloadJson().getBytes(StandardCharsets.UTF_8).length;
+            if (bytes > limit) {
+                throw new BusinessException("写入 outbox 失败：域 " + domain + " 的快照 " + bytes
+                        + " 字节，超过消息上限 " + limit + " 字节");
+            }
+        }
     }
 
     private static void requireTransaction() {

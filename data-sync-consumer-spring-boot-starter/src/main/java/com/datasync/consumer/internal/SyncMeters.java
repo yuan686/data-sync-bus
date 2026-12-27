@@ -30,11 +30,17 @@ public final class SyncMeters {
                 .description("连续写入失败次数").register(registry);
         Gauge.builder(prefix + ".caught_up", status, s -> s.isCaughtUp() ? 1 : 0)
                 .description("是否已追平（本仓库业务特定设计，非业界标准）").register(registry);
+        Gauge.builder(prefix + ".suspended", status, s -> s.isSuspended() ? 1 : 0)
+                .description("是否因重试耗尽而暂停").register(registry);
         Timer latency = Timer.builder(prefix + ".e2e_latency")
                 .description("outbox 写入到下游表写入成功的时延")
                 .publishPercentiles(0.5, 0.95, 0.99).register(registry);
         Counter change = Counter.builder(prefix + ".messages").tag("source", "CHANGE").register(registry);
         Counter republish = Counter.builder(prefix + ".messages").tag("source", "REPUBLISH").register(registry);
+        Counter retry = Counter.builder(prefix + ".retries")
+                .description("失败后仍继续尝试的次数").register(registry);
+        Counter suspended = Counter.builder(prefix + ".suspensions")
+                .description("重试预算耗尽而暂停分区的次数").register(registry);
         return new SyncMetrics() {
             @Override
             public void onWritten(List<? extends Change<?>> changes) {
@@ -48,6 +54,16 @@ public final class SyncMeters {
                         }
                     }
                 }
+            }
+
+            @Override
+            public void onRetry(int failedAttempts, long backoffMs) {
+                retry.increment();
+            }
+
+            @Override
+            public void onSuspended(int failedAttempts) {
+                suspended.increment();
             }
         };
     }

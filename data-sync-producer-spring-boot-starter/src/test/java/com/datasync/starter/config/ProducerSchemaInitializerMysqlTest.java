@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 在本机专用库验证生产端只建缺失表，已有表跳过。
@@ -35,6 +36,20 @@ class ProducerSchemaInitializerMysqlTest {
         assertThat(jdbc.queryForObject(
                 "SELECT table_comment FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'bus_outbox'",
                 String.class)).isEqualTo("keep-existing");
+    }
+
+    @Test
+    void updateDetectsMissingColumnsInExistingTablesWithoutAlteringThem() {
+        ProducerSchemaInitializer.update(jdbc);
+        jdbc.execute("ALTER TABLE bus_outbox DROP COLUMN trace_id");
+
+        assertThatThrownBy(() -> ProducerSchemaInitializer.update(jdbc))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("bus_outbox.trace_id")
+                .hasMessageContaining("不修改已有表");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() "
+                        + "AND table_name = 'bus_outbox' AND column_name = 'trace_id'", Integer.class)).isZero();
     }
 
     private List<String> tables() {

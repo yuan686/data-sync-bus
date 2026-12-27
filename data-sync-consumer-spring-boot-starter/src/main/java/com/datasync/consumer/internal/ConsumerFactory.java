@@ -8,6 +8,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -16,6 +17,15 @@ import java.util.function.Supplier;
  * @author yuan686
  */
 public final class ConsumerFactory {
+
+    private static final Set<String> RESERVED_KAFKA_PROPERTIES = Set.of(
+            ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+            ConsumerConfig.GROUP_ID_CONFIG,
+            ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG,
+            ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
+            ConsumerConfig.MAX_POLL_RECORDS_CONFIG,
+            ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,
+            ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG);
 
     private ConsumerFactory() {
     }
@@ -37,16 +47,78 @@ public final class ConsumerFactory {
             throw new IllegalStateException(prefix + ".batch-size 应在 1 到 1000 之间，当前配置为 "
                     + properties.getBatchSize());
         }
+        if (properties.getMaxAttempts() < 1 || properties.getMaxAttempts() > 100) {
+            throw new IllegalStateException(prefix + ".max-attempts 应在 1 到 100 之间，当前配置为 "
+                    + properties.getMaxAttempts());
+        }
+        if (properties.getAlertAfterFailures() < 1) {
+            throw new IllegalStateException(prefix + ".alert-after-failures 必须大于等于 1");
+        }
+        if (properties.getConcurrency() < 1 || properties.getConcurrency() > 64) {
+            throw new IllegalStateException(prefix + ".concurrency 应在 1 到 64 之间，当前配置为 "
+                    + properties.getConcurrency());
+        }
+        if (properties.isRebuild() && properties.getConcurrency() > 1) {
+            throw new IllegalStateException(prefix + " 的 rebuild=true 必须使用 concurrency=1；"
+                    + "重建会重置该消费组的位点，不能让多个消费者并发启动");
+        }
         if (properties.getRetryBackoffMax() == null
                 || properties.getRetryBackoffMax().compareTo(java.time.Duration.ofSeconds(1)) < 0) {
             throw new IllegalStateException(prefix + ".retry-backoff-max 不得小于 1 秒，"
-                    + "配置过小会导致首次失败即跳过重试或持续忙等");
+                    + "它只限制单次等待；尝试次数请配置 max-attempts");
         }
         if (properties.getPollTimeout() == null || properties.getPollTimeout().isNegative()) {
             throw new IllegalStateException(prefix + ".poll-timeout 不能为负数，请检查消费轮询超时配置");
         }
         if (properties.getGroupId().length() > 128 || properties.getTopic().length() > 128) {
             throw new IllegalStateException(prefix + " 的 group-id 与 topic 长度不得超过 128 个字符");
+        }
+        if (!"earliest".equals(properties.getAutoOffsetReset()) && !"latest".equals(properties.getAutoOffsetReset())) {
+            throw new IllegalStateException(prefix + ".auto-offset-reset 只支持 earliest 或 latest，当前="
+                    + properties.getAutoOffsetReset());
+        }
+        for (String key : properties.getKafkaProperties().keySet()) {
+            if (RESERVED_KAFKA_PROPERTIES.contains(key)) {
+                throw new IllegalStateException(prefix + ".kafka-properties 不允许覆盖 " + key
+                        + "；提交方式、起始位点、反序列化器、消费组和批大小由 starter 统一管理");
+            }
+        }
+        if (properties.getConcurrency() > 1
+                && properties.getKafkaProperties().containsKey(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG)) {
+            throw new IllegalStateException(prefix + ".concurrency 大于 1 时不能配置 "
+                    + ConsumerConfig.GROUP_INSTANCE_ID_CONFIG + "；同组多个消费者必须使用不同的静态成员 ID");
+        }
+        validatePollBudget(properties, prefix);
+    }
+
+    /**
+     * 分组重试等待期间不会 poll；最坏等待必须留在 max.poll.interval.ms 内，否则消费者会被踢出消费组。
+     * 业务处理本身的耗时仍需由接入方控制在该间隔内。
+     */
+    private static void validatePollBudget(ConsumerProperties properties, String prefix) {
+        long maxPollIntervalMs = 300_000L;
+        String configured = properties.getKafkaProperties().get(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG);
+        if (StringUtils.hasText(configured)) {
+            try {
+                maxPollIntervalMs = Long.parseLong(configured.trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalStateException(prefix + ".kafka-properties."
+                        + ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG + " 必须是毫秒整数", e);
+            }
+        }
+        if (maxPollIntervalMs <= 0) {
+            throw new IllegalStateException(prefix + ".kafka-properties."
+                    + ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG + " 必须大于 0");
+        }
+        RetryPolicy retry = new RetryPolicy(properties.getMaxAttempts(), properties.getRetryBackoffMax());
+        long retryWaitMs = 0;
+        for (int failed = 1; failed < properties.getMaxAttempts(); failed++) {
+            retryWaitMs += retry.backoffMs(failed);
+        }
+        if (retryWaitMs >= maxPollIntervalMs) {
+            throw new IllegalStateException(prefix + " 的最坏重试等待 " + retryWaitMs
+                    + "ms 必须小于 max.poll.interval.ms=" + maxPollIntervalMs
+                    + "ms；请减少 max-attempts / retry-backoff-max 或增大 max.poll.interval.ms");
         }
     }
 
@@ -57,7 +129,7 @@ public final class ConsumerFactory {
             config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, properties.getBootstrapServers());
             config.put(ConsumerConfig.GROUP_ID_CONFIG, properties.getGroupId());
             config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-            config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+            config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, properties.getAutoOffsetReset());
             config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, properties.getBatchSize());
             config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
             config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);

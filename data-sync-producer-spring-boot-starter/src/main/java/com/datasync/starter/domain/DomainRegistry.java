@@ -96,11 +96,12 @@ public class DomainRegistry {
     /**
      * 启动已配置域的通知与 relay。未配置返回 false。
      *
-     * @return 本次启动成功或已经在运行
+     * @param domain 数据域
+     * @return 最近一次调用是否已在承担投递角色的域上启动成功或原本就在运行；只写域返回 false
      */
     public boolean startDomain(String domain) {
         DomainComponents host = components.get(domain);
-        if (host == null) {
+        if (host == null || !host.hasRelay()) {
             return false;
         }
         host.start();
@@ -112,7 +113,7 @@ public class DomainRegistry {
      */
     public boolean stopDomain(String domain) {
         DomainComponents host = components.get(domain);
-        if (host == null) {
+        if (host == null || !host.hasRelay()) {
             return false;
         }
         host.stop();
@@ -121,11 +122,11 @@ public class DomainRegistry {
 
     /**
      * @param domain 数据域
-     * @return 该域已配置且 relay 正在运行
+     * @return 该域已配置、承担投递角色且 relay 正在运行；只写域恒为 {@code false}
      */
     public boolean isDomainRunning(String domain) {
         DomainComponents host = components.get(domain);
-        return host != null && host.running();
+        return host != null && host.running() && !host.workers().isEmpty();
     }
 
     /** @return 各域 relay，供内部装配使用 */

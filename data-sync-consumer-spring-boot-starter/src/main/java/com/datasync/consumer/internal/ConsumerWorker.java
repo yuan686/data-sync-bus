@@ -35,9 +35,10 @@ import java.util.stream.Collectors;
 /**
  * 同步消费线程：单线程拉取、整批写入、成功后提交位点。
  *
- * <p>写入失败停在本批按指数退避重试并 seek 回首条；某次失败算出的等待达到退避上限时，改为逐条写入，
- * 仍然失败的那条记错误日志并跳过，同批其余消息照常写入后提交位点。幂等由写入器的版本条件保证，
- * 重投与跳过失败消息后的重复消费不会覆盖新数据。追平判断是本仓库业务特定设计。</p>
+ * <p>写入失败停在本批按指数退避重试并 seek 回首条。尝试次数用尽后暂停分区并保留位点，
+ * 不逐条跳过，也不提交越过失败记录的位点。恢复由
+ * {@link com.datasync.consumer.DataSyncConsumers#resume(com.datasync.common.DomainKey)} 显式触发。
+ * 幂等由写入器的版本条件保证。追平判断是本仓库业务特定设计。</p>
  *
  * @author yuan686
  */
@@ -56,8 +57,11 @@ public class ConsumerWorker implements SmartLifecycle {
     private final SyncStatus status;
     private final SyncMetrics metrics;
     private final ConsumeLogCallback logCallback;
+    private final RetryPolicy retryPolicy;
 
     private volatile boolean running;
+    private volatile boolean suspended;
+    private volatile boolean resumeRequested;
     private volatile Consumer<String, String> consumer;
     private Thread worker;
     private volatile CountDownLatch stopping = new CountDownLatch(1);
@@ -66,6 +70,8 @@ public class ConsumerWorker implements SmartLifecycle {
     /** 追平目标；不需要追平或已追平为空。 */
     private Map<TopicPartition, Long> target;
     private long lastCheckMs;
+    /** 当前未成功批次已经失败的次数，成功或人工恢复后归零。 */
+    private int failedAttempts;
     /** 已成功写库的位点（offset+1）；commitSync 失败时仍保留，供 revoked 提交。 */
     private final Map<TopicPartition, OffsetAndMetadata> processed = new HashMap<>();
 
@@ -80,6 +86,7 @@ public class ConsumerWorker implements SmartLifecycle {
         this.status = status;
         this.metrics = metrics == null ? SyncMetrics.NOOP : metrics;
         this.logCallback = logCallback == null ? new DefaultConsumeLogCallback() : logCallback;
+        this.retryPolicy = new RetryPolicy(properties.getMaxAttempts(), properties.getRetryBackoffMax());
     }
 
     private void loop() {
@@ -92,13 +99,14 @@ public class ConsumerWorker implements SmartLifecycle {
                 processed.clear();
                 c.subscribe(List.of(properties.getTopic()), rebalanceListener(c));
                 while (running) {
+                    resumeIfRequested(c);
                     if (!initialized && !initCatchUp(c)) {
                         continue;
                     }
-                    ConsumerRecords<String, String> records = c.poll(properties.getPollTimeout());
-                    if (!records.isEmpty() && !handle(c, records)) {
-                        continue;
-                    }
+            ConsumerRecords<String, String> records = c.poll(properties.getPollTimeout());
+            if (!records.isEmpty() && !handle(c, records)) {
+                continue;
+            }
                     periodic(c);
                 }
             } catch (WakeupException e) {
@@ -114,7 +122,7 @@ public class ConsumerWorker implements SmartLifecycle {
                 }
                 int failures = status.onFailure(brief(e));
                 log.error("{}告警 消费者异常，重建消费者 consecutiveFailures={}", name, failures, e);
-                if (!sleep(backoffMs(failures))) {
+                if (!sleep(retryPolicy.backoffMs(failures))) {
                     return;
                 }
             } finally {
@@ -181,37 +189,32 @@ public class ConsumerWorker implements SmartLifecycle {
             upsert(changes);
         } catch (RuntimeException e) {
             int failures = status.onFailure(brief(e));
-            long backoff = backoffMs(failures);
-            long cap = properties.getRetryBackoffMax().toMillis();
-            if (backoff >= cap) {
-                received = writeSkippingFailures(records);
-                changes = changesOf(received);
-                log.error("{}告警 退避已达上限 {} 毫秒，连续失败 {} 次，已跳过本批中无法写入的消息，提交位点 offsets={}",
-                        name, cap, failures, firstOffsets);
-            } else {
-                Set<TopicPartition> assigned = c.assignment();
-                firstOffsets.forEach((tp, offset) -> {
-                    if (assigned.contains(tp)) {
-                        c.seek(tp, offset);
-                    }
-                });
-                if (failures >= properties.getAlertAfterFailures()) {
-                    log.error("{}告警 写入连续失败 {} 次，停在当前批次重试 {} 毫秒后 offsets={}",
-                            name, failures, backoff, firstOffsets, e);
-                } else {
-                    log.warn("{} → 写入失败 {} 次，{} 毫秒后重试 offsets={}", name, failures, backoff, firstOffsets, e);
-                }
-                if (!sleep(backoff)) {
-                    throw new InterruptedException();
-                }
+            failedAttempts++;
+            if (!retryPolicy.canRetry(failedAttempts)) {
+                suspend(c, firstOffsets, failures, e);
                 return false;
             }
+            long backoff = retryPolicy.backoffMs(failedAttempts);
+            rewind(c, firstOffsets);
+            if (failures >= properties.getAlertAfterFailures()) {
+                log.error("{}告警 写入连续失败 {} 次，当前批第 {} 次失败，{} 毫秒后重试 offsets={}",
+                        name, failures, failedAttempts, backoff, firstOffsets, e);
+            } else {
+                log.warn("{} → 写入失败 {} 次，当前批第 {} 次尝试，{} 毫秒后重试 offsets={}",
+                        name, failures, failedAttempts, backoff, firstOffsets, e);
+            }
+            metrics.onRetry(failedAttempts, backoff);
+            if (!sleep(backoff)) {
+                throw new InterruptedException();
+            }
+            return false;
         }
         notifyReceived(received);
         notifyBatch(records.count(), idsOf(received));
         processed.putAll(commit);
         commitOffsets(c, commit);
         status.onSuccess();
+        failedAttempts = 0;
         metrics.onWritten(changes);
         if (log.isDebugEnabled()) {
             log.debug("{} → 写入 {} 条 commit={} 前 {} 个主键={}", name, changes.size(), commit, LOG_ID_LIMIT,
@@ -248,7 +251,10 @@ public class ConsumerWorker implements SmartLifecycle {
 
             @Override
             public void onPartitionsAssigned(Collection<TopicPartition> partitions) {
-                // 不在这里把未写库的消息标成功
+                // 暂停中的消费者收到新分区时也要立即暂停，等待人工恢复，避免越过失败位点。
+                if (suspended && !partitions.isEmpty()) {
+                    c.pause(partitions);
+                }
             }
         };
     }
@@ -262,6 +268,60 @@ public class ConsumerWorker implements SmartLifecycle {
             // 提交失败只告警：消息重投后由写入器的版本条件跳过。
             log.warn("{} → 提交位点失败，消息会被重新投递并由版本条件写入跳过 commit={}", name, commit, e);
         }
+    }
+
+    private void rewind(Consumer<String, String> c, Map<TopicPartition, Long> firstOffsets) {
+        Set<TopicPartition> assigned = c.assignment();
+        firstOffsets.forEach((tp, offset) -> {
+            if (assigned.contains(tp)) {
+                c.seek(tp, offset);
+            }
+        });
+    }
+
+    /**
+     * 保留失败批次的首位点并暂停当前分配的分区。暂停后仍轮询以维持消费组成员身份，
+     * 但不接收业务记录、不提交位点，直到人工调用 {@link #requestResume()}。
+     */
+    private void suspend(Consumer<String, String> c, Map<TopicPartition, Long> firstOffsets,
+                         int consecutiveFailures, RuntimeException cause) {
+        rewind(c, firstOffsets);
+        Set<TopicPartition> assigned = Set.copyOf(c.assignment());
+        suspended = true;
+        if (!assigned.isEmpty()) {
+            c.pause(assigned);
+        }
+        String reason = brief(cause);
+        status.markSuspended(reason);
+        metrics.onSuspended(failedAttempts);
+        log.error("{}告警 当前批已尝试 {} 次仍未成功，连续失败 {} 次，已暂停分区并保留位点。"
+                        + "排查后通过所属 starter 的恢复入口恢复 offsets={} 原因={}",
+                name, failedAttempts, consecutiveFailures, firstOffsets, reason, cause);
+    }
+
+    private void resumeIfRequested(Consumer<String, String> c) {
+        if (!resumeRequested || !suspended) {
+            return;
+        }
+        resumeRequested = false;
+        suspended = false;
+        failedAttempts = 0;
+        status.onResumed();
+        c.resume(c.assignment());
+        log.info("{} → 已人工恢复分区消费，将从暂停时保留的位点重试", name);
+    }
+
+    /**
+     * 请求从暂停时保留的位点恢复。仅对正在运行且已暂停的消费者生效，重复调用是安全的。
+     *
+     * @return 请求是否被接受
+     */
+    public synchronized boolean requestResume() {
+        if (!running || !suspended) {
+            return false;
+        }
+        resumeRequested = true;
+        return true;
     }
 
     private List<Received> parse(ConsumerRecords<String, String> records) {
@@ -322,26 +382,6 @@ public class ConsumerWorker implements SmartLifecycle {
         return ids;
     }
 
-    /**
-     * 退避已达上限。逐条解析并写入，失败的那条记错误日志跳过，调用方提交本批位点。
-     *
-     * @return 实际写入的消息
-     */
-    private List<Received> writeSkippingFailures(ConsumerRecords<String, String> records) {
-        List<Received> written = new ArrayList<>();
-        for (ConsumerRecord<String, String> record : records) {
-            try {
-                Change<?> change = parser.apply(record.value());
-                upsert(List.of(change));
-                written.add(new Received(record, change));
-            } catch (RuntimeException e) {
-                log.error("{}告警 跳过无法写入的消息 partition={} offset={} key={} 原因={}",
-                        name, record.partition(), record.offset(), record.key(), brief(e), e);
-            }
-        }
-        return written;
-    }
-
     private static List<Change<?>> changesOf(List<Received> received) {
         List<Change<?>> changes = new ArrayList<>(received.size());
         for (Received item : received) {
@@ -365,15 +405,17 @@ public class ConsumerWorker implements SmartLifecycle {
         }
         lastCheckMs = now;
         long lag = 0;
-        boolean known = false;
-        for (TopicPartition tp : c.assignment()) {
+        boolean known = true;
+        Set<TopicPartition> assigned = c.assignment();
+        for (TopicPartition tp : assigned) {
             OptionalLong l = c.currentLag(tp);
             if (l.isPresent()) {
                 lag += l.getAsLong();
-                known = true;
+            } else {
+                known = false;
             }
         }
-        status.setLag(known ? lag : -1);
+        status.setLag(assigned.isEmpty() || known ? lag : -1);
         if (target != null) {
             Map<TopicPartition, OffsetAndMetadata> committed = c.committed(target.keySet());
             Map<TopicPartition, Long> beginning = c.beginningOffsets(target.keySet());
@@ -383,12 +425,6 @@ public class ConsumerWorker implements SmartLifecycle {
                 log.info("{} → 已追平，开放业务查询 group={}", name, properties.getGroupId());
             }
         }
-    }
-
-    private long backoffMs(int failures) {
-        long max = properties.getRetryBackoffMax().toMillis();
-        long ms = 1000L << Math.min(Math.max(failures - 1, 0), 20);
-        return Math.min(ms, max);
     }
 
     /** @return false 表示等待期间收到停止通知或被中断 */

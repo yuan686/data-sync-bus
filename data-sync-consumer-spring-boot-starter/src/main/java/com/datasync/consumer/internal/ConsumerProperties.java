@@ -20,10 +20,17 @@ public class ConsumerProperties {
     private String topic;
     private String groupId;
     private String domain;
+    /** 没有已提交位点时从哪里开始，只允许 earliest 或 latest。 */
+    private String autoOffsetReset = "earliest";
     private int batchSize = 500;
 
+    /** 单条记录允许的最大处理尝试次数；耗尽后暂停分区，不跳过。 */
+    private int maxAttempts = 8;
+    /** 单次退避的上限，只控制等待时长，不决定尝试次数。 */
     private Duration retryBackoffMax = Duration.ofSeconds(30);
     private int alertAfterFailures = 5;
+    /** 同一消费组内本实例启动的 Kafka 消费者数，每个消费者独占其分配到的分区。 */
+    private int concurrency = 1;
     /** 本仓库业务特定设计，非业界标准。 */
     private boolean rebuild = false;
     private com.datasync.common.PayloadMode payloadMode = com.datasync.common.PayloadMode.PAYLOAD;

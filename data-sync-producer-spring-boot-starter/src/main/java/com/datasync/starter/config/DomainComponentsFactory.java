@@ -27,6 +27,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.producer.Producer;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.env.Environment;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -62,7 +63,7 @@ public class DomainComponentsFactory {
                                    RealtimeOverrideTracker overrides, OutboxWriter outboxWriter,
                                    ObjectProvider<MeterRegistry> meters, ObjectProvider<DataDomain<?>> domains,
                                    ObjectProvider<Producer<String, String>> producers, Environment environment,
-                                   TransactionTemplate tx) {
+                                   @Qualifier("busTransactionTemplate") TransactionTemplate tx) {
         this.properties = properties;
         this.redisson = redisson;
         this.ids = ids;

@@ -34,6 +34,8 @@ import java.util.UUID;
 public class ProducerAutoConfiguration {
 
     private static final String OWNER = hostName() + ":" + UUID.randomUUID().toString().substring(0, 8);
+    /** 为 Kafka key、请求头和批次预留的空间；业务载荷上限不能贴近 producer 请求上限。 */
+    private static final long REQUEST_HEADROOM_BYTES = 16 * 1024L;
 
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean(Producer.class)
@@ -49,6 +51,7 @@ public class ProducerAutoConfiguration {
         config.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 10000);
         config.put(ProducerConfig.CLIENT_ID_CONFIG, "bus-" + properties.defaultDomain() + "-" + OWNER);
         config.putAll(kafka.getProperties());
+        validateMessageSizeBudget(properties, config);
         long deliveryTimeoutMs = Long.parseLong(String.valueOf(
                 config.getOrDefault(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 30000)));
         properties.validatePublisher(deliveryTimeoutMs);
@@ -59,6 +62,33 @@ public class ProducerAutoConfiguration {
         config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         return new KafkaProducer<>(config);
+    }
+
+    private static void validateMessageSizeBudget(SyncProperties properties, Map<String, Object> producerConfig) {
+        long maxRequestBytes = positiveLong(producerConfig.getOrDefault(ProducerConfig.MAX_REQUEST_SIZE_CONFIG,
+                1_048_576L), ProducerConfig.MAX_REQUEST_SIZE_CONFIG);
+        int largestDomainLimit = properties.configuredDomains().stream()
+                .mapToInt(properties::maxMessageBytes).max().orElse(0);
+        if (largestDomainLimit <= 0 || largestDomainLimit + REQUEST_HEADROOM_BYTES <= maxRequestBytes) {
+            return;
+        }
+        throw new IllegalStateException("最大的按域消息上限 " + largestDomainLimit
+                + " 字节加上请求预留 " + REQUEST_HEADROOM_BYTES + " 字节超过 KafkaProducer "
+                + ProducerConfig.MAX_REQUEST_SIZE_CONFIG + "=" + maxRequestBytes
+                + "；请调大 bus.kafka.properties.max.request.size，同时确认 Broker 的 message.max.bytes");
+    }
+
+    private static long positiveLong(Object value, String name) {
+        long parsed;
+        try {
+            parsed = value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("bus.kafka.properties." + name + " 不是合法整数", e);
+        }
+        if (parsed <= 0) {
+            throw new IllegalStateException("bus.kafka.properties." + name + " 必须大于 0");
+        }
+        return parsed;
     }
 
     @Bean

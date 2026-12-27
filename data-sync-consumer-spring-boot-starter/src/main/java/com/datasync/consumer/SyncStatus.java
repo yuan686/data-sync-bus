@@ -22,6 +22,8 @@ public class SyncStatus {
 
     private volatile String lastError;
 
+    private volatile boolean suspended;
+
     /**
      * 下游表是否已完整。为 false 时依赖全集的逻辑不能执行。
      *
@@ -53,6 +55,16 @@ public class SyncStatus {
     }
 
     /**
+     * 消费是否因失败耗尽重试预算而暂停。暂停时保留未提交位点，调用
+     * {@link com.datasync.consumer.DataSyncConsumers#resume(com.datasync.common.DomainKey)} 后重试。
+     *
+     * @return 是否已暂停
+     */
+    public boolean isSuspended() {
+        return suspended;
+    }
+
+    /**
      * 消费线程到达追平目标后调用。业务侧只读 {@link #isCaughtUp}。
      */
     public void markCaughtUp() {
@@ -70,6 +82,22 @@ public class SyncStatus {
 
     /** 写入成功后清零连续失败次数。由消费线程调用。 */
     public void onSuccess() {
+        consecutiveFailures = 0;
+    }
+
+    /**
+     * 标记分区已暂停。暂停后不会越过失败消息提交位点。
+     *
+     * @param error 最终失败原因摘要
+     */
+    public void markSuspended(String error) {
+        suspended = true;
+        lastError = error;
+    }
+
+    /** 人工请求恢复后清除暂停和连续失败计数。由 starter 消费线程调用。 */
+    public void onResumed() {
+        suspended = false;
         consecutiveFailures = 0;
     }
 

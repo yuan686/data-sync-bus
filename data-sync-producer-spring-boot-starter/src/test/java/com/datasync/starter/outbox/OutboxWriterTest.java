@@ -2,10 +2,12 @@ package com.datasync.starter.outbox;
 
 import com.datasync.common.ChangeSource;
 import com.datasync.common.Operation;
+import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.OutboxEntry;
 import com.datasync.starter.mapper.AggregateVersionMapper;
 import com.datasync.starter.republish.RealtimeOverrideTracker;
 import com.datasync.starter.support.SnowflakeIdGenerator;
+import com.datasync.starter.support.BusinessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -97,6 +99,25 @@ class OutboxWriterTest {
     void rejectsWriteOutsideTransaction() {
         assertThrows(IllegalStateException.class,
                 () -> writer.write("property", 1L, Map.of(1L, "{}"), Operation.CREATE, ChangeSource.CHANGE, null));
+    }
+
+    @Test
+    void rejectsOversizedSnapshotBeforeAdvancingVersionsOrInsertingOutboxRows() {
+        SyncProperties properties = new SyncProperties();
+        properties.setDomain("property");
+        properties.setDomainMaxMessageBytes(Map.of("property", 32));
+        OutboxWriter bounded = new OutboxWriter(ids, versionMapper, store, overrides, "property-service", 8,
+                properties);
+        beginTransaction();
+
+        BusinessException failure = assertThrows(BusinessException.class, () -> bounded.write("property", 1L,
+                Map.of(1L, "{\"id\":1001,\"name\":\"over-limit-snapshot\"}"), Operation.SNAPSHOT,
+                ChangeSource.REPUBLISH, null));
+
+        assertTrue(failure.getMessage().contains("超过消息上限 32 字节"));
+        verify(versionMapper, times(0)).incrementAndGetBatch(anyString(), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt());
+        verify(store, times(0)).insert(anyCollection());
     }
 
     private static void beginTransaction() {

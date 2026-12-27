@@ -22,8 +22,11 @@ import java.time.OffsetDateTime;
  * 读取 v1 消息时容忍旧字段存在但忽略（{@link EnvelopeCodec} 关闭了未知属性失败），
  * 存量 v1 消息按消费完处理。</p>
  *
- * <p>Kafka topic 默认为 {@code bus.v1.{domain}}，消息 key 为 {@link #aggregateId}。
- * 消费端按镜像表 {@code aggregate_version} 条件写入实现幂等，不按 {@link #eventId} 去重。</p>
+ * <p>同一信封同时服务于数据同步与消息通知。Kafka topic 默认为 {@code bus.v1.{domain}}，
+ * 消息 key 为 {@link #aggregateId}。数据同步路径下，消费端按镜像表 {@code aggregate_version}
+ * 条件写入实现幂等，不按 {@link #eventId} 去重；消息通知路径下，消费端在自定义
+ * {@code ChangeHandler} 中自行判断并保证发送幂等（如使用 {@link #eventId}，或
+ * 域 + 聚合主键 + 版本作为幂等键）。</p>
  *
  * @param <P> 数据域的整行内容快照
  *
@@ -33,7 +36,7 @@ import java.time.OffsetDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "主数据下发消息信封 v2")
+@Schema(description = "数据同步与消息通知共用的业务变更消息信封 v2")
 public class MessageEnvelope<P> {
 
     /** Kafka 信封线协议版本。PAYLOAD 与 ID 模式投递到 Kafka 时都使用该值。 */
@@ -45,8 +48,11 @@ public class MessageEnvelope<P> {
      */
     public static final int SCHEMA_VERSION_ID = 3;
 
-    /** 事件稳定身份，取事务内生成的 outbox 主键；重发/死信重放保持不变。不作为消费端写入去重键。 */
-    @Schema(description = "事件稳定身份，取事务内生成的 outbox 主键；重发/死信重放保持不变")
+    /**
+     * 事件稳定身份，取事务内生成的 outbox 主键；死信重放保留原值，全量回填每次生成新值。
+     * 镜像写入不按本字段去重；通知发送可将其作为幂等键，但应过滤全量回填。
+     */
+    @Schema(description = "事件稳定身份，取事务内生成的 outbox 主键；死信重放保留原值，全量回填每次新生成")
     private String eventId;
 
     /** 数据域，例如 property、project。 */

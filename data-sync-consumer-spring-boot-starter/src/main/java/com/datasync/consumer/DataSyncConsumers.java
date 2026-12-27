@@ -5,6 +5,7 @@ import com.datasync.consumer.internal.ConsumerWorker;
 import org.springframework.context.SmartLifecycle;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,10 +21,24 @@ public class DataSyncConsumers implements SmartLifecycle {
     /**
      * 单个数据域的消费线程与状态。由 starter 装配，接入方不要自行构造。
      *
-     * @param worker 该域消费线程
+     * @param workers 该域的 Kafka 消费者线程，同组、各自拥有分区
      * @param status 该域同步状态
      */
-    public record SyncConsumer(ConsumerWorker worker, SyncStatus status) {
+    public record SyncConsumer(List<ConsumerWorker> workers, SyncStatus status) {
+
+        public SyncConsumer {
+            workers = List.copyOf(workers);
+        }
+
+        /** 兼容单消费者装配及只关心第一个消费者的调用方。 */
+        public SyncConsumer(ConsumerWorker worker, SyncStatus status) {
+            this(List.of(worker), status);
+        }
+
+        /** 兼容旧调用方；多消费者场景应使用 {@link #workers()}。 */
+        public ConsumerWorker worker() {
+            return workers.get(0);
+        }
     }
 
     private final Map<String, SyncConsumer> consumers;
@@ -59,7 +74,7 @@ public class DataSyncConsumers implements SmartLifecycle {
     /** 启动全部已开启域的消费线程。 */
     @Override
     public void start() {
-        consumers.values().forEach(consumer -> consumer.worker().start());
+        consumers.values().forEach(consumer -> consumer.workers().forEach(ConsumerWorker::start));
         running = true;
     }
 
@@ -74,8 +89,8 @@ public class DataSyncConsumers implements SmartLifecycle {
         if (consumer == null) {
             return false;
         }
-        consumer.worker().start();
-        running = consumers.values().stream().anyMatch(item -> item.worker().isRunning());
+        consumer.workers().forEach(ConsumerWorker::start);
+        running = consumers.values().stream().anyMatch(item -> item.workers().stream().anyMatch(ConsumerWorker::isRunning));
         return true;
     }
 
@@ -90,15 +105,34 @@ public class DataSyncConsumers implements SmartLifecycle {
         if (consumer == null) {
             return false;
         }
-        consumer.worker().stop();
-        running = consumers.values().stream().anyMatch(item -> item.worker().isRunning());
+        consumer.workers().forEach(ConsumerWorker::stop);
+        running = consumers.values().stream().anyMatch(item -> item.workers().stream().anyMatch(ConsumerWorker::isRunning));
         return true;
+    }
+
+    /**
+     * 请求恢复指定域因重试耗尽而暂停的消费者。排查并修复原因后调用；没有暂停中的消费者时返回
+     * {@code false}。恢复后从暂停时保留的位点重新处理，不会跳过失败记录。
+     *
+     * @param domain 数据域
+     * @return 是否至少有一个暂停中的消费者接受了恢复请求
+     */
+    public boolean resume(DomainKey<?> domain) {
+        SyncConsumer consumer = consumers.get(domain.name());
+        if (consumer == null) {
+            return false;
+        }
+        boolean accepted = false;
+        for (ConsumerWorker worker : consumer.workers()) {
+            accepted |= worker.requestResume();
+        }
+        return accepted;
     }
 
     /** 停止全部已开启域的消费线程。 */
     @Override
     public void stop() {
-        consumers.values().forEach(consumer -> consumer.worker().stop());
+        consumers.values().forEach(consumer -> consumer.workers().forEach(ConsumerWorker::stop));
         running = false;
     }
 

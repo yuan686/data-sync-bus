@@ -33,4 +33,23 @@ class EnvelopeFactoryTest {
         assertEquals(MessageEnvelope.SCHEMA_VERSION, envelope.getSchemaVersion());
         assertEquals(Map.of("id", 10086, "name", "A"), envelope.getPayload());
     }
+
+    @Test
+    void originalWriterWinsOverRelayProducerWhenAnotherNodeDeliversTheRow() {
+        EnvelopeFactory relay = new EnvelopeFactory("property", "central-relay", ZoneId.of("Asia/Shanghai"));
+        OutboxEntry row = new OutboxEntry();
+        row.setEventId("2");
+        row.setTenantId(1L);
+        row.setAggregateId(7L);
+        row.setAggregateVersion(1L);
+        row.setOp("UPDATE");
+        row.setSource("CHANGE");
+        row.setPayloadJson("{}");
+        row.setProducer("order-service");
+
+        assertEquals("order-service", relay.assemble(row).getProducer());
+
+        row.setProducer(null);
+        assertEquals("central-relay", relay.assemble(row).getProducer());
+    }
 }

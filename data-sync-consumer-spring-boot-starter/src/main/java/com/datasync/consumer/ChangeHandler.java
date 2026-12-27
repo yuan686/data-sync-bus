@@ -11,6 +11,10 @@ import java.util.function.Consumer;
  * 自定义消费处理。某域注册本接口后，若没有该域的 {@link MirrorDefinition}，
  * starter 不写镜像表，把解析后的变更交给 {@link #handle(List)}。
  *
+ * <p>本接口也是<b>消息通知</b>的接入点：不需要镜像表时，处理器收到业务变更后自行判断条件、
+ * 解析收件人，并通过接入方自己的站内信、短信、邮件、IM、App Push 等渠道发送通知。
+ * starter 不提供渠道实现；通知的幂等、重放过滤与失败补偿由接入方负责。</p>
+ *
  * <p>默认 {@code writer=jdbc} 且注册了 {@link MirrorDefinition} 时仍写镜像表。
  * 此时若同时注册了本域实现，镜像写入成功后再调用，便于落库后做判断或回调。
  * 处理失败按写入失败退避重试，镜像写入靠版本条件保持幂等。</p>
@@ -23,6 +27,12 @@ import java.util.function.Consumer;
  * 消费线程没有登录上下文，租户一律用 {@link Change#getTenantId()}。
  * 位点提交失败或重平衡后同一批可能再次送达，实现必须幂等。
  * 不要把 payload 中的 L3/L4 敏感字段原文写进日志。</p>
+ *
+ * <p>通知场景特别注意：投递是 at-least-once，处理器可能被重复调用，发送必须按稳定的
+ * 业务幂等键防重；全量回填（{@code source=REPUBLISH}、{@code op=SNAPSHOT}）也会进入本方法，
+ * 且每次回填都有新的 eventId、版本递增，通常应显式过滤；新建消费组默认从 earliest 开始消费，
+ * 首次上线需自行确定通知起点，通知域不要开启 {@code rebuild}。失败重试有上限，消费端无死信，
+ * 超出重试后被跳过的通知需接入方自行补偿。</p>
  *
  * @param <P> 整行内容
  *

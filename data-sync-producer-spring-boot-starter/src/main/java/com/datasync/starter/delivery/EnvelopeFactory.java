@@ -54,7 +54,8 @@ public final class EnvelopeFactory {
                 .source(row.changeSource() == null ? ChangeSource.CHANGE : row.changeSource())
                 .occurredAt(row.getCreatedTime() == null ? null : row.getCreatedTime().atZone(zone).toOffsetDateTime())
                 .traceId(row.getTraceId())
-                .producer(producer)
+                .producer(row.getProducer() == null || row.getProducer().isBlank()
+                        ? producer : row.getProducer())
                 .payload(payload)
                 .build();
     }

@@ -13,6 +13,7 @@ import com.datasync.consumer.DefaultConsumeLogCallback;
 import com.datasync.consumer.MirrorDefinition;
 import com.datasync.consumer.SnapshotLoader;
 import com.datasync.consumer.SyncStatus;
+import com.datasync.consumer.internal.AggregateSyncStatus;
 import com.datasync.consumer.internal.ChangeWriter;
 import com.datasync.consumer.internal.ConsumerFactory;
 import com.datasync.consumer.internal.ConsumerProperties;
@@ -30,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -174,9 +176,7 @@ class DataSyncConsumersFactory {
                 typed.handle(changes);
             };
         }
-        SyncStatus status = new SyncStatus();
-        return consumer(definition.domain(), definition.deletedFlag(), writer, resolved, status,
-                metrics(resolved, status), (SnapshotLoader<P>) loader);
+        return consumer(definition.domain(), definition.deletedFlag(), writer, resolved, (SnapshotLoader<P>) loader);
     }
 
     @SuppressWarnings("unchecked")
@@ -197,9 +197,7 @@ class DataSyncConsumersFactory {
             deletedFlag = typed::deleted;
         }
         ChangeWriter<Change<P>> writer = typed::handle;
-        SyncStatus status = new SyncStatus();
-        return consumer(domain, deletedFlag, writer, resolved, status, metrics(resolved, status),
-                (SnapshotLoader<P>) loader);
+        return consumer(domain, deletedFlag, writer, resolved, (SnapshotLoader<P>) loader);
     }
 
     @SuppressWarnings("unchecked")
@@ -216,7 +214,7 @@ class DataSyncConsumersFactory {
 
     private <P> SyncConsumer consumer(DomainKey<P> domain, Function<P, Integer> deletedFlag,
                                       ChangeWriter<Change<P>> writer, ConsumerProperties resolved,
-                                      SyncStatus status, SyncMetrics metrics, SnapshotLoader<P> loader) {
+                                      SnapshotLoader<P> loader) {
         Class<P> type = domain.payloadType();
         PayloadMode mode = resolved.getPayloadMode();
         Function<String, Change<P>> parser = json -> {
@@ -233,9 +231,21 @@ class DataSyncConsumersFactory {
         ChangeWriter<Change<P>> filling = changes -> writer.upsertBatch(filler.fill(changes));
         ConsumeLogCallback logCallback = beans.getBeanProvider(ConsumeLogCallback.class)
                 .getIfAvailable(DefaultConsumeLogCallback::new);
-        ConsumerWorker worker = new ConsumerWorker(resolved, "数据同步 " + domain.name(), kafka.apply(resolved),
-                parser::apply, filling, status, metrics, logCallback);
-        return new SyncConsumer(worker, status);
+        int concurrency = resolved.getConcurrency();
+        List<SyncStatus> parts = new ArrayList<>(concurrency);
+        for (int i = 0; i < concurrency; i++) {
+            parts.add(new SyncStatus());
+        }
+        AggregateSyncStatus status = new AggregateSyncStatus(parts);
+        SyncMetrics metrics = metrics(resolved, status);
+        List<ConsumerWorker> workers = new ArrayList<>(concurrency);
+        for (int i = 0; i < concurrency; i++) {
+            String name = concurrency == 1 ? "数据同步 " + domain.name()
+                    : "数据同步 " + domain.name() + "[" + (i + 1) + "/" + concurrency + "]";
+            workers.add(new ConsumerWorker(resolved, name, kafka.apply(resolved), parser::apply, filling,
+                    parts.get(i), metrics, logCallback));
+        }
+        return new SyncConsumer(workers, status);
     }
 
     private static void rejectModeMismatch(PayloadMode mode, Integer schemaVersion) {

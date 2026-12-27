@@ -4,7 +4,6 @@ import com.datasync.common.DomainKey;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
 import com.datasync.common.Operation;
-import com.datasync.consumer.Change;
 import com.datasync.consumer.ChangeHandler;
 import com.datasync.consumer.DataSyncConsumers;
 import com.datasync.consumer.MirrorDefinition;
@@ -27,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,12 +88,14 @@ class DataSyncConsumersFactoryTest {
     }
 
     @Test
-    void skipsUnwritableRecordAfterBackoffAndKeepsOthers() {
+    void unwritableRecordPausesWithoutCommittingTheFailedBatch() {
+        domain.setMaxAttempts(1);
         start(List.of(mirror()), message(1, 1, "超过列长度的分类名称", 0), message(2, 1, "分类二", 0));
 
-        await(() -> committed() == 2);
+        await(() -> consumers.status(CATEGORY).isSuspended());
 
-        assertThat(names()).containsExactly("分类二");
+        assertThat(committed()).isZero();
+        assertThat(names()).isEmpty();
     }
 
     @Test
@@ -141,6 +143,72 @@ class DataSyncConsumersFactoryTest {
     }
 
     @Test
+    void concurrencyStartsOneKafkaConsumerPerWorkerAndAggregatesStatus() {
+        domain.setConcurrency(2);
+        TopicPartition second = new TopicPartition(TP.topic(), 1);
+        MockConsumer<String, String> firstConsumer = new MockConsumer<>(OffsetResetStrategy.EARLIEST);
+        MockConsumer<String, String> secondConsumer = new MockConsumer<>(OffsetResetStrategy.EARLIEST);
+        prepare(firstConsumer, TP, 0, message(1, 1, "分区一", 0));
+        prepare(secondConsumer, second, 1, message(2, 1, "分区二", 0));
+        List<MockConsumer<String, String>> mocks = List.of(firstConsumer, secondConsumer);
+        AtomicInteger next = new AtomicInteger();
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("dataSource", dataSource);
+        consumers = new DataSyncConsumersFactory(properties, "demo", beans,
+                resolved -> {
+                    MockConsumer<String, String> assigned = mocks.get(next.getAndIncrement());
+                    return () -> assigned;
+                }).create(List.of(mirror()));
+
+        consumers.start();
+
+        await(() -> committed(firstConsumer, TP) == 1);
+        await(() -> committed(secondConsumer, second) == 1);
+        assertThat(names()).containsExactly("分区一", "分区二");
+        assertThat(next.get()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsRebuildWithConcurrentConsumersAndRetryWaitBeyondPollInterval() {
+        domain.setConcurrency(2);
+        domain.setRebuild(true);
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("rebuild=true 必须使用 concurrency=1");
+
+        domain.setRebuild(false);
+        domain.setConcurrency(1);
+        domain.setMaxAttempts(16);
+        properties.setRetryBackoffMax(Duration.ofSeconds(30));
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("max.poll.interval.ms");
+    }
+
+    @Test
+    void rejectsStaticMemberIdWhenMultipleConsumersShareItsValue() {
+        domain.setConcurrency(2);
+        properties.getKafkaProperties().put("group.instance.id", "fixed-instance");
+
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("group.instance.id")
+                .hasMessageContaining("不同的静态成员 ID");
+    }
+
+    @Test
+    void inheritedKafkaPropertiesAreMergedWithoutMutatingConfiguredMaps() {
+        properties.getKafkaProperties().put("security.protocol", "SASL_SSL");
+        properties.getKafkaProperties().put("sasl.mechanism", "PLAIN");
+        domain.getKafkaProperties().put("sasl.mechanism", "SCRAM-SHA-256");
+
+        Map<String, String> merged = properties.kafkaPropertiesFor(CATEGORY.name());
+
+        assertThat(merged).containsEntry("security.protocol", "SASL_SSL")
+                .containsEntry("sasl.mechanism", "SCRAM-SHA-256");
+        assertThat(properties.getKafkaProperties()).containsEntry("sasl.mechanism", "PLAIN");
+        assertThat(properties.kafkaPropertiesFor("other-domain"))
+                .containsEntry("sasl.mechanism", "PLAIN");
+    }
+
+    @Test
     void failsFastOnMisconfiguration() {
         assertThatThrownBy(() -> create(dataSource, List.of()))
                 .hasMessageContaining("没有对应的 MirrorDefinition");
@@ -161,6 +229,18 @@ class DataSyncConsumersFactoryTest {
         assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
                 .hasMessageContaining("SnapshotLoader");
         domain.setPayloadMode("PAYLOAD");
+        domain.setConcurrency(0);
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("concurrency 应在 1 到 64 之间");
+        domain.setConcurrency(null);
+        domain.setMaxAttempts(0);
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("max-attempts 应在 1 到 100 之间");
+        domain.setMaxAttempts(null);
+        properties.getKafkaProperties().put("enable.auto.commit", "true");
+        assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
+                .hasMessageContaining("不允许覆盖 enable.auto.commit");
+        properties.getKafkaProperties().clear();
         properties.setBootstrapServers(null);
         assertThatThrownBy(() -> create(dataSource, List.of(mirror())))
                 .hasMessageContaining("data-sync.consumer.bootstrap-servers");
@@ -169,6 +249,20 @@ class DataSyncConsumersFactoryTest {
     private static MirrorDefinition<Category> mirror() {
         return MirrorDefinition.of(CATEGORY).table("category_mirror").key("category_id")
                 .column("name", category -> category.name).deleted(category -> category.isDeleted).build();
+    }
+
+    private static void prepare(MockConsumer<String, String> mock, TopicPartition partition,
+                                int partitionNumber, String value) {
+        TopicPartition other = new TopicPartition(TP.topic(), 1 - partitionNumber);
+        mock.updatePartitions(TP.topic(), List.of(
+                new PartitionInfo(TP.topic(), 0, Node.noNode(), null, null),
+                new PartitionInfo(TP.topic(), 1, Node.noNode(), null, null)));
+        mock.updateBeginningOffsets(Map.of(partition, 0L, other, 0L));
+        mock.updateEndOffsets(Map.of(partition, 1L, other, 1L));
+        mock.schedulePollTask(() -> {
+            mock.rebalance(List.of(partition));
+            mock.addRecord(new ConsumerRecord<>(TP.topic(), partitionNumber, 0, "k", value));
+        });
     }
 
     private void start(List<MirrorDefinition<?>> definitions, String... messages) {
@@ -212,6 +306,11 @@ class DataSyncConsumersFactoryTest {
 
     private long committed() {
         var offset = kafka.committed(java.util.Set.of(TP)).get(TP);
+        return offset == null ? 0 : offset.offset();
+    }
+
+    private static long committed(MockConsumer<String, String> mock, TopicPartition partition) {
+        var offset = mock.committed(java.util.Set.of(partition)).get(partition);
         return offset == null ? 0 : offset.offset();
     }
 

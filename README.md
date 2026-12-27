@@ -1,10 +1,30 @@
 # data-sync-bus
 
-主数据下发总线（Spring Boot Starter）。
+**业务变更总线（Spring Boot Starter）：既做数据同步下发，也做消息通知。**
 
-> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ。默认按聚合版本幂等写入自己的镜像表；也可只注册 `ChangeHandler`，不落镜像表，由接入方自行判断或回调。
+## 项目定位：数据同步 + 消息通知
 
-本仓库不实现任何业务，只把上面这件事封装成可复用的组件，让业务服务不必重复实现 outbox、重试、死信、回填、幂等消费与追平判断。
+本仓库不只是一个「数据同步下发组件」，而是一条由业务事务驱动的可靠消息总线：业务在同一个事务里写业务表并登记变更，starter 把变更可靠投递到 Kafka，下游服务订阅后，既可以**同步数据**（写镜像表），也可以**发送消息通知**。两条路径共用同一条可靠链路，区别只在消费端如何处理消息。
+
+| 场景 | 消费端接入方式 | 典型用途 |
+|---|---|---|
+| **数据同步（镜像下发）** | 声明 `MirrorDefinition`，默认 `writer=jdbc`，starter 按 `aggregate_version` 幂等写入镜像表 | 商品、租户、配置等主数据下发，供下游查询只读副本 |
+| **普通通知回调** | 开启数据域并注册 `ChangeHandler`，不声明 `MirrorDefinition`，不写镜像表 | 可接受重复的轻量通知；是否通知、幂等和补偿由业务负责 |
+| **可靠通知** | 使用可选 `data-sync-notification-spring-boot-starter` 注册 `NotificationHandler` | 框架负责事务收件箱与通知意图；外部渠道由适配器发送，支持重试、租约和明确的结果状态 |
+| **先同步再通知** | 同时声明 `MirrorDefinition` 与同域 `ChangeHandler`（`writer=jdbc`），镜像写入成功后调用处理器 | 下游既要维护镜像，又要据此通知用户或业务方 |
+
+两种场景都由 starter 提供同一套基础能力：业务写库与 outbox 同事务、提交后投递 Kafka、消费端订阅解析、失败重试、位点提交、追平状态、指标与日志。**`ChangeHandler` 路径只保证变更至少一次送达处理器，处理器可能重复执行；需要框架承担本地防重与外部发送调度的，使用可靠通知模块。是否通知、通知谁、用什么模板与渠道、渠道幂等仍由接入方决定。**
+
+边界也要说清楚：
+
+- **不是开箱即用的通知中心**：本仓库不内置短信、邮件、App Push、站内信、IM 等渠道 SDK/适配器，也不负责订阅关系、收件人解析、模板渲染、频控与送达回执；它把业务变更可靠交给 `NotificationHandler` 接受，或交给轻量 `ChangeHandler` 回调，再通过接入方的渠道发送。
+- **消息是业务变更快照**：生产端发布的是某个业务聚合的整行快照（删除事件为空对象），不是任意构造的通知文本。通知场景可以直接用业务行做数据域；也可以把「待通知事件/任务」建成独立数据域，随业务事务写入并在处理器里投递。需要判断「变更前 → 变更后」时，要在业务侧保存旧状态，或把变化本身建模成事件行。
+- **不承诺 exactly-once 的发送**：Kafka 投递是 at-least-once。可靠通知模块用同一本地事务提交业务结果、收件箱和通知意图，使已接受事件不再重复进入处理器；它不会把短信、推送等外部副作用变成恰好一次，渠道无幂等能力时结果不明不会自动重发。
+- **全量回填与实时变更共用状态流**：`source=REPUBLISH`、`op=SNAPSHOT` 仅供数据同步补数。可靠通知默认在进入处理器前登记为已跳过；普通 `ChangeHandler` 仍需自行过滤。默认 `earliest` 只用于状态消费，可靠通知新订阅默认从 `latest` 开始并可显式配置。
+
+> 生产者在业务事务内把变更登记到 outbox：PAYLOAD 写入完整快照，ID 模式只登记主键。starter 内置的有界轮询 relay 按聚合分片把完整快照投递到 Kafka；消费者订阅 MQ。默认按聚合版本幂等写入自己的镜像表；也可只注册 `ChangeHandler`，不落镜像表，由接入方自行判断并发送通知或做其他处理。
+
+本仓库不实现任何业务，也没有内置通知渠道，只把这条「业务事务 → 可靠消息 → 下游处理」的链路封装成可复用的组件，让业务服务不必重复实现 outbox、重试、死信、回填、消费端位点、幂等写入与追平判断。
 
 ## 特性
 
@@ -13,6 +33,7 @@
 - **有界重试与死信**：可重试失败按指数退避 + 抖动重试；不可重试错误或重试超限进入死信表并保留原 `event_id`，支持人工重放。
 - **分块全量回填**：按「租户 → 范围 → 主键」三级游标分页读取当前快照，批量写 outbox 重发，支持定时/手动批次、速率控制、夜间窗口、背压与失败上限。
 - **消费端幂等写入**：默认接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。需要不落库的自定义处理时，开启该域并注册 `ChangeHandler`。
+- **通知可靠性可选**：普通 `ChangeHandler` 不需要镜像表和数据源，但不提供去重或发送补偿。可选可靠通知模块按需增加收件箱，外部发送时再增加通知意图表，由框架处理事务、发送调度与结果归属；它不内置渠道实现。
 - **可观测**：Micrometer 指标（outbox lag / pending / dead / 消费 lag / 连续失败 / 端到端时延等）、「总线告警」日志、可选健康检查项与消息日志回调。
 
 ## 技术栈与运行要求
@@ -33,8 +54,9 @@
 data-sync-bus/
 ├── data-sync-common/                             共享契约：MessageEnvelope（v2）、Operation、ChangeSource、PayloadMode、EnvelopeCodec、重发 DTO
 ├── data-sync-producer-spring-boot-starter/       生产端 Starter：事务内 outbox、relay 投递、死信重放、全量回填、清理、监控（自动装配）
-├── data-sync-consumer-spring-boot-starter/       消费端 Starter：订阅、镜像表幂等写入或自定义处理、追平、建表补列、状态与指标（自动装配）
-└── data-sync-example/                            生产者示例与消费者示例，不发布
+├── data-sync-consumer-spring-boot-starter/       消费端 Starter：订阅、镜像表幂等写入（数据同步）或 ChangeHandler 自定义处理（消息通知）、追平、建表补列、状态与指标（自动装配）
+├── data-sync-notification-spring-boot-starter/       可选可靠通知模块：通知处理器、事务收件箱、通知意图、渠道适配器与发送执行器
+└── data-sync-example/                            生产者示例与消费者示例（只演示数据同步镜像，不发布）
 ```
 
 依赖方向单向：`producer-starter → common`，`consumer-starter → common`；生产端与消费端互不依赖，示例模块按角色分别依赖对应 starter。
@@ -44,6 +66,7 @@ data-sync-bus/
 | `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | jackson-databind、jackson-datatype-jsr310、swagger-annotations-jakarta、jakarta.validation-api |
 | `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | spring-boot-autoconfigure、spring-tx、mybatis-plus-core/annotation、mybatis-spring、redisson、kafka-clients、micrometer-core、spring-boot-actuator |
 | `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | spring-boot-autoconfigure、spring-jdbc、kafka-clients、micrometer-core、spring-boot-actuator |
+| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | consumer-starter 及公共契约；只使用站内通知时只创建收件箱，外部发送才创建通知意图表 |
 
 两个 starter 都不包含数据库驱动与连接池，由接入工程自行提供（如 `mysql-connector-j`、HikariCP/`spring-boot-starter-jdbc`）。
 
@@ -64,6 +87,16 @@ data-sync-bus/
 
 - 线协议 topic 默认 `bus.v1.{domain}`，PAYLOAD 与 ID 模式相同，消息 key 为 `aggregateId`。Kafka 消息都带完整快照。
 - 投递语义：对外统一表述为 **at-least-once + 消费端幂等 = effectively-once**；不声称端到端 exactly-once。同聚合有序由 Kafka key + `aggregate_version` 保证，不追求跨聚合全局顺序。
+
+同一份变更在下游可以按两种方式消费（不同服务使用各自的消费组即可同时订阅同一个 topic）：
+
+```
+Kafka topic bus.v1.{domain}（key=aggregateId）
+   ├─ 消费组 A（数据同步服务）  → MirrorDefinition → 按 aggregate_version 幂等写镜像表
+   └─ 消费组 B（消息通知服务）  → ChangeHandler   → 业务判断 → 接入方的短信/推送/站内信等渠道
+```
+
+「先同步再通知」不是两个消费组，而是在同一个消费域里同时注册 `MirrorDefinition` 和 `ChangeHandler`（`writer=jdbc`）：starter 先幂等写镜像表，成功后调用处理器。通知渠道与通知业务的实现不在本仓库内，见第 8 节。
 
 ## 快速开始（运行示例）
 
@@ -100,7 +133,7 @@ curl http://127.0.0.1:9991/api/v1/product-details
 
 # 生产端 Starter 接入指南
 
-生产端 Starter 负责「业务事务内记录变更 → 可靠投递 Kafka」，并附带死信重放与全量回填能力。
+生产端 Starter 负责「业务事务内记录变更 → 可靠投递 Kafka」，并附带死信重放与全量回填能力。数据同步与消息通知在生产端没有区别，都是把业务变更写入 outbox 并投递。
 
 ## 1. 引入依赖
 
@@ -108,7 +141,7 @@ curl http://127.0.0.1:9991/api/v1/product-details
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
 </dependency>
 ```
 
@@ -120,7 +153,7 @@ curl http://127.0.0.1:9991/api/v1/product-details
 
 | 模式 | 配置 | 装配内容 | 额外要求 |
 |---|---|---|---|
-| 只写 outbox | `bus.outbox.enabled=true` | outbox 写入、`ChangePublisher`/`ChangeRecorder`/`DomainRegistry` | 只需数据源；Redis、Kafka 可不配 |
+| 只写 outbox | `bus.outbox.enabled=true` | outbox 写入、`ChangePublisher`/`ChangeRecorder`/`BusinessEventPublisher`/`DomainRegistry` | 只需数据源；Redis、Kafka 可不配 |
 | 完整模式 | `bus.enabled=true` | 写入 + relay 投递 + 回填 + 清理 + 监控 | 需要 Kafka 与 Redis（或自备 `RedissonClient`） |
 
 单域用 `bus.domain`，多域用 `bus.domains`，两者互斥。最小配置示例：
@@ -156,7 +189,7 @@ bus:
 - Kafka `Producer<String, String>`、`RedissonClient` 缺少时由 starter 自动创建；接入方已有同类型 Bean 时复用。
   - 自动创建 Kafka Producer 时固定 `enable.idempotence=true`、`acks=all`、`linger.ms=20`、`delivery.timeout.ms=30000` 等默认值，`bus.kafka.properties` 可在其上覆盖。
   - 自动创建 Redisson 仅支持单机（读取 `spring.data.redis.*`）；集群/哨兵请自行提供 `RedissonClient` Bean。
-- 两个开关都关闭时，`DisabledBusAutoConfiguration` 仍提供空实现的 `ChangePublisher`、`ChangeRecorder`、`DomainRegistry`，业务代码可直接注入、调用无副作用。
+- 两个开关都关闭时，`DisabledBusAutoConfiguration` 仍提供空实现的 `ChangePublisher`、`ChangeRecorder`、`BusinessEventPublisher`、`DomainRegistry`，业务代码可直接注入、调用无副作用。
 - 总线开启但 `DomainRegistry.recorder(domain)` 传入未配置的域时，不记录并输出「总线告警」日志，避免域名写错后变更无声丢失。
 
 ## 3. 定义数据域
@@ -297,6 +330,28 @@ recorder.record(tenantId, aggregateId, Operation.UPDATE, id -> load(id)); // 事
 
 `ChangeRecorder` 也可直接注入（默认域为 `bus.domain`/`bus.domains[0]`）；多域场景按域取用：`registry.recorder(domainName)`。`ChangeRecorder` 无需对应 `DataDomain`，但快照同样必须在事务内真实可用；`loader` 只读、同数据源、无远程调用。
 
+### 发布不带数据快照的业务事件
+
+通用业务事件使用 `BusinessEventPublisher`，不要求定义 `DataDomain`、不要求存在对应业务行，也不会按聚合合并：
+
+```java
+private static final DomainKey<Object> ORDER_EVENTS = DomainKey.of("order-events", Object.class);
+
+@Transactional(rollbackFor = Exception.class)
+public void pay(long orderId, long tenantId) {
+    orderMapper.markPaid(orderId, tenantId);
+    String eventId = events.publish(ORDER_EVENTS, tenantId, orderId,
+            Map.of("type", "OrderPaid", "orderId", orderId, "paidAt", LocalDateTime.now()));
+    auditMapper.record(tenantId, "OrderPaid", eventId);
+}
+```
+
+- `domain` 必须是 `bus.domain(s)` 中已配置的事件域，决定 topic；未配置该域时不写入并返回 `null`。`eventKey` 是分区键，映射到信封 `aggregateId`，同一键进入同一 Kafka 分区。
+- 一次调用写一条独立 outbox，返回稳定事件 ID（即 outbox 主键）；同一事务内对同一键发布两条事件会得到两个不同 ID，`aggregateVersion` 依次递增。信封 `op` 固定为 `UPDATE`、`source` 为 `CHANGE`，载荷保持调用方给出的 JSON 对象。
+- 事件域必须使用 `PAYLOAD` 模式；`ID` 模式依赖快照回查，不适用于没有业务行的通用事件。调用处于真实 Spring 事务内，与业务写入共用事务和数据源。
+- 事件类型没有单独的协议字段，应约定为载荷中的稳定字段（如 `type`），或按事件类型拆分已配置的域。消费方使用 `ChangeHandler` 读取 `Change.getPayload()`；不要为事件域绑定镜像表，也不要将事件载荷与普通数据同步快照混用同一域。
+- 并发事务的调用先后不等于数据库提交先后。需要严格的业务定序时，由事件载荷携带业务序号并在消费端处理，不能只依赖 `aggregateVersion` 或 Kafka 分区顺序。
+
 ## 5. 手动全量重发（回填）
 
 starter 提供库 API，**不定义 HTTP 路径**，由接入业务服务暴露接口并按登录上下文传入租户（租户不得信任客户端入参）：
@@ -361,7 +416,11 @@ boolean ok = deadLetterService.replay(letter.getId());
 
 **新库执行顺序**：`002` → `001` → `004` → `005`（版本表被 outbox 写入依赖）。各表均含 `created_time` / `updated_time` 与 `is_deleted`，字符集 `utf8mb4`。创建人、更新人由接入方业务表自行保存。
 
-默认 `bus.schema-update=false`：启动不执行 DDL，需接入方按顺序手工执行脚本（可从 starter jar 内 `META-INF/data-sync/` 取出）。设为 `true` 时启动仅自动创建缺失的表（已有表跳过，不补列不补索引），需要 `DataSource` 与默认库（JDBC URL 指定库名）及 DDL 权限。`bus.outbox.enabled=true` 与 `bus.enabled=true` 两种模式下 `bus.schema-update` 都生效。starter 自动注册自身 Mapper 接口并加载同包同名 XML，无需额外 `@MapperScan`。
+默认 `bus.schema-update=false`：启动不执行 DDL，需接入方按顺序手工执行脚本（可从 starter jar 内 `META-INF/data-sync/` 取出）。设为 `true` 时启动仅自动创建缺失的表（已有表跳过，不补列不补索引），随后检查四张表的必需列；旧表缺列时启动失败并列明 `表.列`，不会带着不完整结构运行到首次写入。需要可写 `DataSource` 与默认库（JDBC URL 指定库名）及 DDL 权限。`bus.outbox.enabled=true` 与 `bus.enabled=true` 两种模式下 `bus.schema-update` 都生效。`ProducerSchemaInitializer.validate(JdbcTemplate)` 可只读检查缺表与缺列，适合在手工迁移或发布前调用。starter 自动注册自身 Mapper 接口并加载同包同名 XML，无需额外 `@MapperScan`。
+
+多数据源或主库只读时，用 `bus.datasource-bean` 指定一个 `DataSource` Bean 名。配置后 Starter 为该数据源创建专用 `SqlSessionFactory`、Mapper 和事务模板，`bus.schema-update` 也在同一数据源建表，不再依赖全局唯一的 `SqlSessionFactory` / `PlatformTransactionManager`，也不会把总线 Mapper 注册到主库的 MyBatis 会话。未配置时完全沿用原有装配方式。
+
+业务行与 outbox 必须位于同一个数据库、同一个 Spring 事务。绑定的数据源应是业务写事务实际使用的可写池；如果业务写仍走只读主库，仅把 outbox 指向另一个可写池，两条连接无法原子提交，Starter 不为这种跨库写入提供原子性。只负责投递但没有业务写的独立 relay 进程也可绑定可写池，并配置 `bus.enabled=true` 与所需的 `bus.domain` / `bus.domains`。
 
 ## 8. 生产端运行机制
 
@@ -412,11 +471,14 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.outbox.enabled` | `false` | 只写 outbox 模式开关（Redisson/Kafka 可不配） |
 | `bus.domain` | - | 单域域名；与 `bus.domains` 互斥；开启任一模式后必填其一 |
 | `bus.domains` | - | 多域域名列表；与 `bus.domain` 互斥 |
-| `bus.producer` | `spring.application.name` | 写入消息信封的 `producer` 字段 |
+| `bus.relay-domains` | 空（全部已配置域） | 仅由本进程 relay、回填、清理和监控的域；其它域仍可写入 outbox，适合按域拆分投递进程，需要 `bus.enabled=true` |
+| `bus.producer` | `spring.application.name` | 写入 outbox 的原始写入方，也是历史空值行的回退值；代投 relay 不再覆盖行内写入方 |
+| `bus.datasource-bean` | 空 | 显式绑定一个 `DataSource` Bean 名，由 Starter 创建专用 MyBatis 会话、Mapper 与事务模板，建表与 relay 也使用该数据源。业务事务必须使用同一数据源 |
 | `bus.metrics-prefix` | `bus` | 指标前缀 |
-| `bus.schema-update` | `false` | 启动创建缺失的生产端总线表，已有表跳过 |
+| `bus.schema-update` | `false` | 启动创建缺失的生产端总线表，已有表跳过；随后校验必需列，旧表缺列则启动失败 |
 | `bus.payload-mode` | `PAYLOAD` | 单域默认投递模式：`PAYLOAD` 或 `ID` |
 | `bus.domain-payload-modes.<domain>` | - | 多域按域覆盖投递模式 |
+| `bus.domain-max-message-bytes.<domain>` | 继承 publisher 上限 | 按域设置单条 Kafka 消息上限；通知大载荷与命令小载荷可分别设置。实时写入和 PAYLOAD 回填在推进版本前拒绝超限载荷；上限必须为 KafkaProducer `max.request.size` 留出 16 KiB 请求空间，Broker 的 `message.max.bytes` 仍需同步配置 |
 | `bus.kafka.bootstrap-servers` | - | Kafka 地址；完整模式必填 |
 | `bus.kafka.topic` | 按域名推导 | 仅单域生效；默认 `bus.v1.{domain}` |
 | `bus.kafka.properties` | 空 | 覆盖/追加 Kafka Producer 原生配置 |
@@ -584,7 +646,11 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 
 # 消费端 Starter 接入指南
 
-消费端 Starter 负责「订阅 MQ → 按版本幂等写入镜像表（或交给自定义处理）→ 维护追平状态」。默认接入方声明镜像表定义并开启域；不需要落库时开启该域并注册 `ChangeHandler`。
+消费端 Starter 有两条消费路径，共用订阅、解析、退避重试、位点提交与追平状态：
+
+- **数据同步**：声明 `MirrorDefinition`（默认 `writer=jdbc`），由 starter 按版本幂等写入镜像表。
+- **消息通知**：不声明镜像表，只注册 `ChangeHandler`，把变更交给接入方判断后通过自己的渠道发送通知；不要求数据源。
+- **先同步再通知**：两者同时注册（`writer=jdbc`），镜像写入成功后再执行 `ChangeHandler`。
 
 ## 1. 引入依赖
 
@@ -592,7 +658,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
 </dependency>
 ```
 
@@ -744,33 +810,40 @@ public class MirrorService {
 行为补充：
 
 - 「追平」是本仓库的业务特定设计，非业界标准（项目决策 D-08）；`DataSyncConsumers.status(domain)` 对未开启的域返回新实例（`caughtUp=false`）。
-- 重建镜像表流程：清空/重建镜像表后，把该域配置 `rebuild: true` 启动。starter 会把消费组位点重置到最早并从头消费，追平后 `caughtUp=true`；随后将 `rebuild` 改回 `false`（否则每次启动都会重放）。重建期间不要对未追平表提供全集查询。
+- 重建镜像表流程：清空/重建镜像表后，把该域配置 `rebuild: true` 启动。starter 会把消费组位点重置到最早并从头消费，追平后 `caughtUp=true`；随后将 `rebuild` 改回 `false`（否则每次启动都会重放）。重建必须在单实例中执行且 `concurrency=1`；启动校验会拒绝同进程并发重建，但无法阻止多个实例同时以 `rebuild=true` 启动而互相重置位点。重建期间不要对未追平表提供全集查询。
 - `DataSyncConsumers` 还提供 `statuses()`、`start(domain)`、`stop(domain)`，支持按域启停（实现 `SmartLifecycle`，容器启动时自动启动）。
 - 健康检查：配置 `data-sync.consumer.health-enabled=true` 后注册名为 `dataSync` 的 `CompositeHealthContributor`，追平前为 `DOWN`，追平后为 `UP`（之后写入失败仍保持 `UP`）。不要放进存活检查；就绪检查也挡不住经注册中心的调用，需要拦截的入口请在代码里判断 `SyncStatus.isCaughtUp()`。
 
 ## 7. 写入幂等与失败处理
 
-- **单线程整批处理**：每个域一个消费线程，`poll` 一批后整批解析并写入；解析失败（如字段缺失、模式不匹配、域不一致）视为整批失败进入重试路径。
+- **按分区并发、按批写入**：每个域默认一个消费线程，可配置 `concurrency` 为同组多个消费者，每个消费者独占分配到的分区。单个消费者 `poll` 一批后整批解析并写入；解析失败（如字段缺失、模式不匹配、域不一致）视为整批失败进入重试路径。
 - **同批折叠**：同一批内同一聚合保留 `aggregate_version` 最大的一条；若该条是 `DELETE`，再带上同批最后一条非删除快照：先落快照行，再置删除，避免出现只剩删除标记的空行。
 - **版本条件写入**：
   - 更新 SQL 只在 `VALUES(aggregate_version) >= COALESCE(aggregate_version, 0)` 时覆盖业务列、`is_deleted`、`occurred_at`；`aggregate_version` 最后更新（MySQL 从左到右赋值语义）。
   - 删除 SQL 只置 `is_deleted=1`（并更新 `occurred_at`、`aggregate_version`、`synced_time`），不物理删除、不清空业务列；同条件保证旧消息重放不会覆盖新数据。
   - 重复投递、旧消息重放、位点提交失败后的重投都由版本条件跳过，接入方不需要 inbox 去重表。
 - **位点提交**：写库事务成功后 `commitSync`；提交失败只告警，重投由版本条件跳过。分区收回时把已写库位点提交一次。
-- **失败退避**：写入失败停在本批、`seek` 回首条、按指数退避（1s 起，上限 `retry-backoff-max`，默认 30s）重试，不提交位点；连续失败达到 `alert-after-failures` 输出「数据同步 {domain}告警」错误日志。**某次失败算出的等待达到上限后**改为逐条解析与写入，仍失败的记录记错误日志并跳过，同批其余消息照常写入后再提交位点。消费端不落死信表、不提供人工重放；需要补数据时由生产端发起全量重发。
+- **失败退避与暂停**：写入失败停在本批、`seek` 回首条并提交位点前重试。`max-attempts`（默认 8，包含首次尝试）决定最多尝试几次，`retry-backoff-max` 只封顶单次等待，不再推导尝试次数。耗尽后暂停该消费者并保留位点，不跳过消息、不写消费端失败表；排查后通过 `DataSyncConsumers.resume(domain)` 从保留位点重试。连续失败达到 `alert-after-failures` 输出错误日志；指标 `.suspended`、`.retries` 与 `.suspensions` 记录这一过程。需要补数据时仍应由生产端发起全量重发。
+- **重试等待期间不会调用 `poll`**：启动时校验 `max-attempts` 对应的最坏退避等待之和必须小于 Kafka 的 `max.poll.interval.ms`（默认 300 秒），超限直接拒绝启动，避免合法配置把消费者踢出消费组。业务处理本身和单次数据库阻塞也应控制在该间隔内，预留处理时间；更长的重试不要仅靠加大 `retry-backoff-max`。`concurrency>1` 时不能配置固定的 `group.instance.id`，否则同组静态成员会互相 fence。
 - **提交失败 / 线程异常**：消费线程意外异常会记录告警并按退避重建消费者；切换/重新分配位点按 Kafka 语义处理。
 
-## 8. 自定义处理（不写镜像表）
+## 8. 自定义处理与消息通知（不写镜像表）
+
+数据同步之外，消费端的另一个主场景是**消息通知**。本章的 `ChangeHandler` 是不落镜像表的轻量回调，适合日志、观测、可幂等的本地计算或可接受重复的普通通知：starter 负责订阅、解析、失败退避重试和位点提交，但处理器可能被再次调用，也能直接阻塞消费分区。
+
+**需要框架负责本地防重、事务一致和外部发送重试时，请使用可选模块 [data-sync-notification-spring-boot-starter](data-sync-notification-spring-boot-starter/README.md)。** 它提供类型化通知处理器、按需收件箱/通知意图表和渠道适配器；不需要外部发送的通知只在业务库增加收件箱，不需要消费端去重表的数据同步链路完全不变。
+
+### 8.1 接入方式
 
 默认 `writer=jdbc`：starter 按 `MirrorDefinition` 写镜像表，现有接入方式不变。
 
-某域只想拿到变更后自行判断、回调或做其他处理、不落镜像表时，开启该域并注册处理逻辑即可。不必写 `MirrorDefinition`、不必实现 Writer，也不必再配 `writer=custom`。
+某域只想拿到变更后自行判断、回调、发送通知或做其他处理、不落镜像表时，开启该域并注册处理逻辑即可。不必写 `MirrorDefinition`、不必实现 Writer，也不必再配 `writer=custom`。
 
 ```java
 @Bean
 ChangeHandler<ExampleProduct> exampleProductHandler() {
     return ChangeHandler.of(ExampleProduct.PRODUCT, change -> {
-        // 自行判断或回调。失败抛异常，starter 按写入失败同样退避重试。
+        // 自行判断或执行可在本地事务中幂等完成的处理。失败抛异常，starter 会重试，耗尽后暂停分区。
     });
 }
 ```
@@ -790,11 +863,48 @@ data-sync:
 - 若仍注册了该域 `MirrorDefinition` 且未把 `writer` 设为 `custom`，仍按默认写镜像表；需要只处理不落库时设 `writer: custom`。
 - 快照类型取 `ChangeHandler.domain()`。删除标记默认读 payload 的 `isDeleted`（`getIsDeleted()`、字段或 Map 键）；字段名不同时再覆盖 `deleted`。
 - `handle` 在消费线程上同步执行。失败必须抛出，由 starter 按现有退避重试；不要吞异常或丢进异步线程后返回。
-- 位点提交失败或重平衡后同一批可能再次送达，处理必须幂等。消费线程没有登录上下文，租户用 `change.getTenantId()`。
-- `writer=jdbc` 时若也注册了该域 `ChangeHandler`，镜像写入成功后再调用 `handle`，便于落库后判断或回调。处理失败会重试整批，镜像写入靠版本条件保持幂等。
+- 位点提交失败或再均衡后同一批可能再次送达，处理必须幂等。消费线程没有登录上下文，租户用 `change.getTenantId()`。
+- `writer=jdbc` 时若也注册了该域 `ChangeHandler`，镜像写入成功后再调用 `handle`，便于落库后判断或回调。处理失败会重试整批，镜像写入靠版本条件保持幂等，但通知仍可能重复，必须自行防重。
 - `ConsumeLogCallback` 仍是处理成功后的日志回调，异常会被忽略。业务判断与可失败回调请用 `ChangeHandler`。
 
+### 8.2 消息通知示例
+
+以「新建商品后通知关注用户」为例。`NotificationGateway` 是接入方自己的通知服务，不是 starter 提供的类：
+
+```java
+@Bean
+ChangeHandler<ExampleProduct> productCreatedNotifier(NotificationGateway gateway) {
+    return ChangeHandler.of(ExampleProduct.PRODUCT, change -> {
+        // 全量回填是为了补数据，不是新的业务动作；通知场景通常跳过，避免补数触发批量通知。
+        if (change.getSource() == ChangeSource.REPUBLISH || change.isDeleted()) {
+            return;
+        }
+        if (change.getOp() != Operation.CREATE) {
+            return; // 业务判断：这里只在新商品创建时通知；通知条件由接入方决定
+        }
+        ExampleProduct product = change.getPayload();
+        // 收件人、模板、渠道由接入方决定；sendOnce 必须按幂等键去重，见 8.3。
+        gateway.sendOnce("product-created:" + change.getTenantId() + ":" + change.getId()
+                + ":" + change.getAggregateVersion(), product);
+    });
+}
+```
+
+`Change` 已带上做通知判断所需的上下文：`getPayload()` 是当前整行快照；`getOp()`、`getSource()`、`isDeleted()`、`isRemoved()` 说明消息性质；`getTenantId()` 是租户（消费线程没有登录上下文）；`getId()`、`getAggregateVersion()`、`getEventId()` 可用于业务标识与幂等键；`getOccurredAt()` 是事件写入时间（近似业务事务提交时间）。
+
+### 8.3 通知场景的幂等、重放与上线注意
+
+- **渠道由接入方负责**：starter 不提供短信、邮件、IM、站内信、App Push 等发送实现，也不负责收件人解析、订阅关系、模板渲染、频控与送达回执。`ChangeHandler` 只是兼容的轻量回调入口；可靠通知请注册 `NotificationHandler` 并通过 `NotificationSender` 适配已有渠道。
+- **不要用日志回调发通知**：`ConsumeLogCallback` 是处理成功后的日志回调，异常会被忽略；「总线告警」日志是运维告警。两者都不是业务消息通知入口，发送通知只能用 `ChangeHandler`。
+- **快照不是差值**：payload 只有本次变更后的当前整行，不包含旧值，也不包含通知文案。需要判断状态迁移或比较变化前后时，请在业务侧保存旧状态，或在生产端把事件/通知任务建成独立数据域并记录足够信息。
+- **直接回调的重复不受框架保护**：`ChangeHandler` 在消费线程执行，失败抛出后会整批重试，失败前已执行或同批内已成功的处理器都可能再次进入。镜像表的版本条件不保护外部发送。需要由框架登记已处理和持久化发送任务的，应改用可靠通知模块的 `NotificationHandler`；不要给任意 `ChangeHandler` 套一个去重表就宣称可靠，因为远程发送成功后、记录状态前仍可能失败。
+- **区分实时变更与全量回填**：实时变更是 `source=CHANGE`；全量回填是 `source=REPUBLISH`、`op=SNAPSHOT`，用于补数据，每次回填都会生成新的 `eventId` 并递增 `aggregateVersion`。两者共用 topic 和同一个处理器，所以只做实时通知的处理器应显式跳过 `REPUBLISH`（或 `SNAPSHOT`）；不要指望按 `eventId` 去重来挡住补数。如果确实要用回填补发通知，请单独设计业务幂等，不能复用镜像同步的「按版本去重」。
+- **确定通知的起始位置**：兼容消费端起始位置仍为 `earliest`，新建消费组首次启动或 `rebuild=true` 会重放历史消息。通知功能上线前应显式选择起点，例如预置消费组位点，或在可靠通知模块中配置 `auto-offset-reset`（新订阅默认 `latest`）；处理器不能把 `eventId` 去重当作过滤历史通知的机制。
+- **耗尽后暂停，不丢位点**：处理失败按 `max-attempts` 重试，耗尽后暂停分区并保留位点，不会提交越过失败消息的位点。排查后调用 `DataSyncConsumers.resume(domain)`；没有消费端死信表或自动跳过。生产端死信只覆盖投递 Kafka 失败，不覆盖通知发送。可靠通知模块会把外部发送放进通知意图表，渠道失败不占住 Kafka 分区，并单独记录可重试、永久失败和结果不明。
+
 ## 9. 消息日志回调
+
+本节的「消息日志回调」只用于日志与观测，不是消息通知入口；业务通知请用第 8 节的 `ChangeHandler`。
 
 默认实现 `DefaultConsumeLogCallback` 每批处理完成后打印本批条数与消息 ID。单条消息的业务标识只在 debug 输出，不打印 payload 原文。需要自定义日志格式或增强内容时，注册自己的 `ConsumeLogCallback` Bean 覆盖默认实现：
 
@@ -821,8 +931,8 @@ ConsumeLogCallback myConsumeLogCallback() {
 
 回调约定：
 
-- `onReceived(ConsumedMessage)`：消息解析并处理成功后逐条调用；失败重试不会重复回调，被跳过的消息不回调。
-- `onBatch(ConsumedBatch)`：`ConsumeLogCallback` 的默认方法，每批处理完成后调用一次；提供 `domain`、`topic`、`count`（本批消息条数，含因无法解析或处理失败被跳过的消息）、`ids`（本批已处理消息的聚合主键列表）。
+- `onReceived(ConsumedMessage)`：整批解析并处理成功后逐条调用；失败批次未提交前不会回调，代价是成功部分可能在重试后再次写入幂等目标。
+- `onBatch(ConsumedBatch)`：`ConsumeLogCallback` 的默认方法，每批处理成功后调用一次；提供 `domain`、`topic`、`count`（本批消息条数）、`ids`（本批已处理消息的聚合主键列表）。
 - 回调在消费线程上执行，多域开启时同一 Bean 会被多个消费线程并发调用，实现必须线程安全且不得阻塞。
 - 位点提交失败或重平衡重投时同一条消息可能再次回调，实现需能容忍重复。
 - 回调抛出的异常会被忽略并汇总成一条警告日志，不影响处理与位点提交。业务判断请用 `ChangeHandler`。
@@ -844,8 +954,10 @@ ConsumeLogCallback myConsumeLogCallback() {
 | `data-sync.consumer.bootstrap-servers` | - | Kafka 地址，必填 |
 | `data-sync.consumer.kafka-properties` | 空 | 追加 Kafka Consumer 原生配置（安全认证等） |
 | `data-sync.consumer.batch-size` | `500` | 单批拉取条数，1~1000 |
-| `data-sync.consumer.retry-backoff-max` | `30s` | 失败退避上限，不得小于 1 秒 |
+| `data-sync.consumer.max-attempts` | `8` | 单条失败记录最多尝试次数（含首次），1~100；耗尽后暂停而非跳过 |
+| `data-sync.consumer.retry-backoff-max` | `30s` | 单次等待上限，不得小于 1 秒；不决定尝试次数 |
 | `data-sync.consumer.alert-after-failures` | `5` | 连续失败告警阈值 |
+| `data-sync.consumer.concurrency` | `1` | 同组 Kafka 消费者数，1~64；每个消费者独占其分区，同一分区仍单线程处理 |
 | `data-sync.consumer.health-enabled` | `false` | 是否注册名为 `dataSync` 的健康检查项 |
 | `data-sync.consumer.domains.{domain}.enabled` | `false` | 是否开启该域消费 |
 | `data-sync.consumer.domains.{domain}.topic` | `bus.v1.{domain}` | 订阅 topic；长度 ≤ 128 |
@@ -856,8 +968,10 @@ ConsumeLogCallback myConsumeLogCallback() {
 | `data-sync.consumer.domains.{domain}.schema-update` | `true` | 启动建表/补缺列缺索引。仅 `writer=jdbc` 生效 |
 | `data-sync.consumer.domains.{domain}.rebuild` | `false` | 重建镜像表后置 true，追平后改回 |
 | `data-sync.consumer.domains.{domain}.payload-mode` | `PAYLOAD` | 默认即可。生产端 ID 模式投递的也是完整快照 |
+| `data-sync.consumer.domains.{domain}.batch-size` / `.max-attempts` / `.retry-backoff-max` / `.concurrency` | 继承公共项 | 按域覆盖 |
+| `data-sync.consumer.domains.{domain}.kafka-properties` | 空 | 在公共映射上覆盖本域配置；消费组、位点提交、起始位置、反序列化器和批大小不可覆盖 |
 
-启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`retry-backoff-max >= 1s`；`writer` 只能是 `jdbc` 或 `custom`；开启的域若既无 `MirrorDefinition` 也无 `ChangeHandler` 则启动失败；`writer=custom` 时必须有该域 `ChangeHandler`；多个同域 `MirrorDefinition` 或 `ChangeHandler` 重复注册会在启动失败。
+启动阶段校验：`bootstrap-servers` 非空、`group-id`/`topic` 非空且 ≤ 128、`batch-size` 在 1~1000、`max-attempts` 在 1~100、`concurrency` 在 1~64、`retry-backoff-max >= 1s`；最坏退避等待必须小于 `max.poll.interval.ms`；`rebuild=true` 只能配 `concurrency=1`，多消费者不能共用固定 `group.instance.id`；`writer` 只能是 `jdbc` 或 `custom`；开启的域若既无 `MirrorDefinition` 也无 `ChangeHandler` 则启动失败；`writer=custom` 时必须有该域 `ChangeHandler`；多个同域 `MirrorDefinition` 或 `ChangeHandler` 重复注册、覆盖保留 Kafka 参数都会启动失败。
 
 ## 12. 消费端可观测
 
@@ -865,10 +979,11 @@ ConsumeLogCallback myConsumeLogCallback() {
   - `.lag`：本实例分区未消费条数之和（未知 -1）
   - `.consecutive_failures`：连续写入失败次数
   - `.caught_up`：是否已追平（1/0）
+  - `.suspended`：是否因重试耗尽而暂停（1/0）；`.retries`、`.suspensions` 为累计次数
   - `.e2e_latency`：outbox 写入到下游表写入成功的时延（p50/p95/p99）
   - `.messages{source=CHANGE|REPUBLISH}`：写入成功消息计数
-- 健康检查项：`data-sync.consumer.health-enabled=true` 时注册 `dataSync`，详情包含 `lag`、`consecutiveFailures`、`lastError`。
-- 失败日志关键字：「数据同步 {domain}告警」（连续失败/跳过消息/消费线程异常）、「数据同步 {domain} →」（正常推进信息）。
+- 健康检查项：`data-sync.consumer.health-enabled=true` 时注册 `dataSync`；未追平或已暂停为 DOWN，详情包含 `lag`、`consecutiveFailures`、`suspended`、`lastError`。短暂重试中不改变健康状态。
+- 失败日志关键字：「数据同步 {domain}告警」（连续失败、重试耗尽暂停、消费线程异常）、「数据同步 {domain} →」（正常推进信息）。暂停后调用 `DataSyncConsumers.resume(domain)` 才从保留位点恢复。
 
 ## 13. 消费端扩展点
 
@@ -877,7 +992,7 @@ ConsumeLogCallback myConsumeLogCallback() {
 | 扩展点 | 方式 | 是否可替换默认实现 | 说明 |
 |---|---|---|---|
 | 镜像表结构/列映射 | `MirrorDefinition` Builder | `writer=jdbc`（默认）时每个消费域一个 | 表名、主键、业务列、删除标记、DDL；总线保留列不可映射 |
-| 自定义处理 | `ChangeHandler.of` / `batch` 注册一个 Bean | 不写镜像表时必须提供 | 只写消费逻辑；失败抛异常触发重试 |
+| 自定义处理 / 消息通知 | `ChangeHandler.of` / `batch` 注册一个 Bean | 不写镜像表时必须提供 | 只写消费逻辑；失败抛异常触发重试；通知的渠道、模板与防重由接入方实现 |
 | 消费域 | 注册多个 `MirrorDefinition` 或 `ChangeHandler` Bean + `domains.{domain}` | 配置 | 每个域独立消费线程、状态、指标 |
 | 表名覆盖 | `domains.{domain}.table` | 配置 | 不改代码即可映射到不同镜像表，可带库名 |
 | 数据源 | `domains.{domain}.data-source` 或提供 `DataSource` Bean | 配置 | 多库场景按域指定数据源 |
@@ -926,15 +1041,15 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 
 ### 13.4 场景三：替换默认消息日志
 
-默认回调在每批结束后打印条数与消息 ID，单条明细只在 debug 输出。需要接入审计、链路或自定义格式时注册自己的 `ConsumeLogCallback` Bean（完整示例见第 8 节），注意：
+默认回调在每批结束后打印条数与消息 ID，单条明细只在 debug 输出。需要接入审计、链路或自定义格式时注册自己的 `ConsumeLogCallback` Bean（完整示例见第 9 节），注意：
 
 - 只实现 `onReceived` 即可，`onBatch` 是接口默认方法；需要批次日志时再覆盖。
 - 回调在消费线程执行且多域共享同一个 Bean，必须线程安全、不能阻塞；同一条消息可能因重投再次回调。
 - 只打印业务标识，禁止输出 payload 中的 L3/L4 敏感字段；回调异常会被捕获，不影响写入与位点提交。
 
-### 13.5 场景四：不写镜像表，只做自定义处理
+### 13.5 场景四：不写镜像表，只做自定义处理 / 消息通知
 
-见第 8 节。开启该域并注册 `ChangeHandler` 后，starter 仍负责订阅、解析、退避重试、位点提交与追平，但不写镜像表。
+见第 8 节。开启该域并注册 `ChangeHandler` 后，starter 仍负责订阅、解析、退避重试、位点提交与追平，但不写镜像表。它是轻量自定义处理入口，处理器可能重入；可靠通知和外部发送调度使用独立可选模块。
 
 ### 13.6 场景五：自定义健康检查与完整接管消费装配
 
@@ -1039,9 +1154,9 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 mvn -pl data-sync-example/consumer -am spring-boot:run
 ```
 
-单元测试使用 JUnit 5 + Mockito + AssertJ；部分测试（如 `JdbcChangeWriterTest`、`ProducerSchemaInitializerMysqlTest`）依赖本机 MySQL（`LocalMysql` 测试辅助类），运行前请确认测试环境数据库可用或按测试说明跳过。
+单元测试使用 JUnit 5 + Mockito + AssertJ。部分测试（如 `JdbcChangeWriterTest`、`ProducerSchemaInitializerMysqlTest`、`NotificationFlowExampleTest`）依赖本机 MySQL，可通过 `DSB_TEST_JDBC_USER` / `DSB_TEST_JDBC_PASSWORD` 设置账号；`ConsumerRetryResumeKafkaExampleTest` 需要本机 Kafka，默认 `127.0.0.1:9092`，可通过系统属性或环境变量 `DSB_TEST_KAFKA_BOOTSTRAP_SERVERS` 覆盖。真实 Kafka 示例每次创建带随机后缀的独立 topic 和消费组，不删除共享测试集群上的 topic。运行前请确认中间件可用。
 
-发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.2`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
+发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.3`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
 
 ---
 
@@ -1192,7 +1307,15 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 确认 `data-sync.consumer.domains.{domain}.enabled=true`、`bootstrap-servers`/`topic`/`group-id` 正确、生产端已发布且域名一致、消费端日志显示「开始追平」；首次接入或 `rebuild=true` 需要消费到启动时末尾位点才 `caughtUp=true`。topic 不存在时消费端只等待不失败。
 
 **Q：消费端写入失败**  
-先按指数退避停在本批重试；退避达到上限后逐条写入，仍失败的记录记「数据同步 {domain}告警」错误日志并跳过，同批其余消息照常提交位点。幂等由镜像表 `aggregate_version` 版本条件保证，接入方无需处理重复投递；需要补数据时由生产端发起全量重发。
+停在本批按退避重试，位点不前进。`max-attempts` 耗尽或解析持续失败后暂停分区、保留位点并告警，不会跳过失败消息。排查后调用 `DataSyncConsumers.resume(domain)` 重试；镜像表仍由 `aggregate_version` 条件保证重复应用安全。需要补数据时由生产端发起全量重发。
+
+**Q：这个项目只能做数据同步吗？能不能做消息通知？**
+
+能。数据同步使用 `MirrorDefinition` 幂等写镜像表；轻量通知可使用 `ChangeHandler`，由业务自行防重和补偿；需要框架承担事务收件箱和外部发送调度时，引入可选 `data-sync-notification-spring-boot-starter` 注册 `NotificationHandler` 并实现渠道适配器。它仍不是通知中心，不内置渠道、模板和订阅关系。见[可靠通知模块](data-sync-notification-spring-boot-starter/README.md)。
+
+**Q：为什么 `ChangeHandler` 在补数据时被调用了，或者刚上线就发出了大量通知？**
+
+全量回填以 `source=REPUBLISH`、`op=SNAPSHOT` 进入同一个 topic，且每次回填都是新的 `eventId`。普通 `ChangeHandler` 需自行过滤；可靠通知模块默认不把它交给 `NotificationHandler`，只登记为已处理。新可靠性订阅默认从 `latest` 开始，仍应在接入时明确起点。`rebuild` 只用于重建镜像表，不用于通知。
 
 **Q：日志里有「总线告警 域 xxx 未配置，变更不会记录」**  
 `ChangePublisher`/`ChangeRecorder` 使用的域名不在 `bus.domain(s)` 中。修正配置或调用参数中的 `DomainKey` 名称。
@@ -1214,11 +1337,12 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 
 ## 设计约束与已知边界
 
-- **投递语义**：at-least-once + 消费端幂等 = effectively-once；不声称端到端 exactly-once。
-- **有序性**：同聚合有序由 Kafka key + `aggregate_version` 保证；不追求跨聚合全局顺序。
+- **投递语义**：Kafka 至少一次；镜像依靠版本条件收敛，可靠通知依靠本地事务收件箱避免重复入站。外部发送没有端到端恰好一次的承诺，结果不明时需渠道幂等或人工处置。
+- **有序性**：同一聚合版本单调推进，消费端不等待连续版本；旧事件长期失败会影响后续推进，但重同步可恢复状态。可靠通知只对显式排序键串行，不承诺全局顺序，也不保证同键事件跨 Kafka 分区或多实例并发入站时仍保持上游事件顺序。
 - **无外部工程依赖**：`groupId=io.github.yuan686`，父 POM 为 Spring Boot 官方 parent，发号器与异常内置。
 - **D-08**：追平判断（`caughtUp`/`rebuild`）为本仓库业务特定设计，非业界标准。
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
 - **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
-- **消费端不落死信、不提供人工重放**：补数据走生产端全量重发。
-- **消费端默认写镜像表**：有 `MirrorDefinition` 时使用 `JdbcChangeWriter`。不落库的自定义处理只需注册 `ChangeHandler`。
+- **消费端不落消费死信**：数据同步失败暂停并保留 Kafka 位点，状态可用全量重同步修复；补数据走生产端全量重发。可靠通知只在可选模式下按需创建收件箱和通知意图表，没有通用消费失败表或自动跳过。
+- **数据同步不新增消费端表**：有 `MirrorDefinition` 时使用 `JdbcChangeWriter`，依靠版本条件幂等。`ChangeHandler` 是兼容的轻量回调，不承担事务收件箱或外部发送补偿。
+- **不内置通知渠道**：本项目是数据同步与消息通知共用的 Spring Boot Starter/库，不是独立的通知中心；渠道、收件人、模板和最终送达由接入方负责。

@@ -18,4 +18,12 @@ public interface SyncMetrics {
     };
 
     void onWritten(List<? extends Change<?>> changes);
+
+    /** 一次处理失败后仍保有重试预算。 */
+    default void onRetry(int failedAttempts, long backoffMs) {
+    }
+
+    /** 重试预算耗尽，分区暂停。 */
+    default void onSuspended(int failedAttempts) {
+    }
 }

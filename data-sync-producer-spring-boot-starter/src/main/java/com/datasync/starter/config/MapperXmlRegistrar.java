@@ -18,7 +18,7 @@ import java.net.URL;
  */
 public final class MapperXmlRegistrar {
 
-    private static final Class<?>[] BUILTIN_MAPPERS = {
+    static final Class<?>[] BUILTIN_MAPPERS = {
             com.datasync.starter.mapper.OutboxMapper.class,
             com.datasync.starter.mapper.AggregateVersionMapper.class,
             com.datasync.starter.mapper.DeadLetterMapper.class,

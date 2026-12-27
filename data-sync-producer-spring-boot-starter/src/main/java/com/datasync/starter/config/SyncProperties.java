@@ -31,8 +31,18 @@ public class SyncProperties {
     private String domain;
     /** 多域域名列表。与 {@link #domain} 互斥。 */
     private List<String> domains;
+    /**
+     * 仅由本进程承担 relay、回填、清理和投递监控的域。为空表示开启 relay 后处理全部已配置域；
+     * 列出的域之外的域仍可写 outbox，但由其它进程投递。需要 {@code bus.enabled=true}。
+     */
+    private List<String> relayDomains;
     /** 写入消息信封的 {@code producer} 字段。默认取 {@code spring.application.name}。 */
     private String producer;
+    /**
+     * 显式绑定 Starter 使用的 DataSource Bean 名。未配置时沿用容器中的 SqlSessionFactory、事务管理器与数据源；
+     * 配置后由 Starter 创建专用 MyBatis 会话和事务模板，业务事务必须使用同一 DataSource 才能与 outbox 原子提交。
+     */
+    private String datasourceBean;
     /** 指标前缀。默认 {@code bus}。 */
     private String metricsPrefix = "bus";
     /** 启动时创建缺失的生产端总线表。已有表跳过，不补列不补索引。默认 {@code false}。 */
@@ -41,6 +51,8 @@ public class SyncProperties {
     private String payloadMode = "PAYLOAD";
     /** 多域按域覆盖 {@code payload-mode}。 */
     private Map<String, String> domainPayloadModes = new LinkedHashMap<>();
+    /** 按域覆盖单条 Kafka 消息上限（UTF-8 字节），未配置则使用 {@code bus.publisher.max-message-bytes}。 */
+    private Map<String, Integer> domainMaxMessageBytes = new LinkedHashMap<>();
 
     /** 只写 outbox 模式开关。 */
     private Outbox outbox = new Outbox();
@@ -132,6 +144,30 @@ public class SyncProperties {
     }
 
     /**
+     * 当前进程是否承担该域的投递角色。{@code bus.enabled=false} 时始终只写；
+     * 开启后若配置了 {@code relay-domains}，只有列出的域运行 relay、回填、清理和监控。
+     *
+     * @param domain 数据域
+     * @return 是否承担该域的投递角色
+     */
+    public boolean shouldRelay(String domain) {
+        if (!enabled) {
+            return false;
+        }
+        List<String> selected = normalize(relayDomains);
+        return selected.isEmpty() || selected.contains(domain);
+    }
+
+    /**
+     * @param domain 已配置的数据域
+     * @return 该域生效的单条消息上限（UTF-8 字节）
+     */
+    public int maxMessageBytes(String domain) {
+        Integer override = domainMaxMessageBytes == null ? null : domainMaxMessageBytes.get(domain);
+        return override == null ? publisher.getMaxMessageBytes() : override;
+    }
+
+    /**
      * @return 默认域，取 {@code bus.domain} 或 {@code bus.domains} 的第一项
      */
     public String defaultDomain() {
@@ -143,28 +179,35 @@ public class SyncProperties {
         return domains != null && !domains.isEmpty();
     }
 
-    /** 生成单域视图；多域时 topic、频道与锁键一律按域名推导。 */
+    /**
+     * 生成独立的单域视图，按域覆盖不会修改公共配置。多域时 topic、频道与锁键一律按域名推导；
+     * 单域时保留自定义 topic，并允许通过按域上限覆盖公共消息大小上限。
+     */
     public SyncProperties forDomain(String name) {
         if (!configuredDomains().contains(name)) {
             throw new IllegalArgumentException("未配置的数据域: " + name);
         }
-        if (!multiDomain()) {
-            return this;
-        }
         SyncProperties view = new SyncProperties();
         view.setEnabled(enabled);
         view.setDomain(name);
+        view.setRelayDomains(relayDomains);
         view.setProducer(producer);
+        view.setDatasourceBean(datasourceBean);
         view.setMetricsPrefix(metricsPrefix);
         view.setSchemaUpdate(schemaUpdate);
         view.setPayloadMode(payloadMode);
         view.setDomainPayloadModes(domainPayloadModes);
+        view.setDomainMaxMessageBytes(domainMaxMessageBytes);
         view.setOutbox(outbox);
         Kafka kafkaView = new Kafka();
         kafkaView.setBootstrapServers(kafka.getBootstrapServers());
         kafkaView.setProperties(kafka.getProperties());
+        if (!multiDomain()) {
+            kafkaView.setTopic(kafka.getTopic());
+        }
         view.setKafka(kafkaView);
         view.setPublisher(publisher.copy());
+        view.getPublisher().setMaxMessageBytes(maxMessageBytes(name));
         view.setRepublish(republish.copy());
         view.setCleanup(cleanup.copy());
         return view;
@@ -176,6 +219,16 @@ public class SyncProperties {
      * @throws IllegalStateException 任一参数越界
      */
     public void validateLimits() {
+        if (domainMaxMessageBytes != null) {
+            for (Map.Entry<String, Integer> entry : domainMaxMessageBytes.entrySet()) {
+                if (!configuredDomains().contains(entry.getKey())) {
+                    throw new IllegalStateException("bus.domain-max-message-bytes 包含未配置的域：" + entry.getKey());
+                }
+                if (entry.getValue() == null || entry.getValue() < 1) {
+                    throw new IllegalStateException("bus.domain-max-message-bytes." + entry.getKey() + " 必须大于 0");
+                }
+            }
+        }
         if (publisher.getShardCount() <= 0) {
             throw new IllegalStateException("bus.publisher.shard-count 必须大于 0");
         }

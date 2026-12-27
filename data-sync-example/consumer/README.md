@@ -7,6 +7,8 @@
 
 两种模式落到镜像表后都是完整业务行，查询接口返回的内容形态一致。示例再暴露查询所有商品、所有详情的接口。
 
+> 本示例只演示数据同步（`MirrorDefinition` 写镜像表）。消息通知是不写镜像表、只注册 `ChangeHandler` 的另一条消费路径，根 README 第 8 节有接入示例与通知场景的幂等、回放注意事项。
+
 代码位置：
 
 - 启动类：`src/main/java/com/datasync/example/consumer/ExampleConsumerApplication.java`

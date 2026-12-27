@@ -6,12 +6,12 @@
     <parent>
         <groupId>io.github.yuan686</groupId>
         <artifactId>data-sync-bus</artifactId>
-        <version>1.0.2</version>
+        <version>1.0.3</version>
     </parent>
 
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
     <name>data-sync-producer-spring-boot-starter</name>
-    <description>生产端 starter：outbox 事务写入、分片锁投递、Kafka 投递、全量重发与清理</description>
+    <description>生产端 starter：数据同步与消息通知共用的事务内 outbox、分片锁投递、Kafka 投递、全量重发与清理</description>
 
     <dependencies>
         <dependency>

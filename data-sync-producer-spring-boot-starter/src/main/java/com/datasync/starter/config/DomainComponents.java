@@ -91,6 +91,11 @@ public class DomainComponents {
         return running;
     }
 
+    /** @return 是否装配了 relay；只写域没有投递角色 */
+    public boolean hasRelay() {
+        return worker != null;
+    }
+
     public void start() {
         if (running) {
             return;

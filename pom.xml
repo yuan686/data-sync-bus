@@ -14,7 +14,7 @@
 
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-bus</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
     <packaging>pom</packaging>
     <name>data-sync-bus</name>
     <url>https://github.com/yuan686/data-sync-bus</url>
@@ -39,12 +39,13 @@
         <developerConnection>scm:git:https://github.com/yuan686/data-sync-bus.git</developerConnection>
         <url>https://github.com/yuan686/data-sync-bus</url>
     </scm>
-    <description>主数据下发总线：契约、生产端 outbox/投递、消费端 starter。独立构建，不依赖任何原工程坐标。</description>
+    <description>业务变更总线：数据同步与消息通知共用的事务内 outbox、可靠投递与消费端 starter。独立构建，不依赖任何原工程坐标。</description>
 
     <modules>
         <module>data-sync-common</module>
         <module>data-sync-producer-spring-boot-starter</module>
         <module>data-sync-consumer-spring-boot-starter</module>
+        <module>data-sync-notification-spring-boot-starter</module>
         <module>data-sync-example</module>
     </modules>
 
@@ -65,6 +66,11 @@
             <dependency>
                 <groupId>io.github.yuan686</groupId>
                 <artifactId>data-sync-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuan686</groupId>
+                <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

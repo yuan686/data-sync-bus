@@ -31,10 +31,14 @@ public class DataSyncConsumerProperties {
     private Map<String, String> kafkaProperties = new LinkedHashMap<>();
     /** 单批拉取条数，1~1000。默认 500。 */
     private int batchSize = 500;
-    /** 失败退避上限，不得小于 1 秒。默认 30 秒。 */
+    /** 单条记录的最大尝试次数，包含首次尝试。耗尽后暂停分区，不跳过。默认 8。 */
+    private int maxAttempts = 8;
+    /** 单次退避上限，不得小于 1 秒；只限制等待时间，不决定尝试次数。默认 30 秒。 */
     private Duration retryBackoffMax = Duration.ofSeconds(30);
     /** 连续失败告警阈值。默认 5。 */
     private int alertAfterFailures = 5;
+    /** 每个域默认启动的 Kafka 消费者数，1~64。它们属于同一消费组，各自拥有分配到的分区。默认 1。 */
+    private int concurrency = 1;
     /** 是否注册名为 {@code dataSync} 的健康检查项。追平前为 DOWN。默认 {@code false}。 */
     private boolean healthEnabled = false;
     /** 按数据域配置。域名含下划线时 YAML 键需写成 {@code "[a_b]"}。 */
@@ -51,11 +55,22 @@ public class DataSyncConsumerProperties {
         private String groupId;
         /** 覆盖 {@code MirrorDefinition} 的默认表名，可带库名 {@code db.table}。 */
         private String table;
+        /** 覆盖公共 {@code batch-size}。 */
+        private Integer batchSize;
+        /** 覆盖公共 {@code max-attempts}。 */
+        private Integer maxAttempts;
+        /** 覆盖公共 {@code retry-backoff-max}。 */
+        private Duration retryBackoffMax;
+        /** 覆盖公共 {@code concurrency}。 */
+        private Integer concurrency;
+        /** 在公共 Kafka 配置上覆盖本域配置。保留项仍由 starter 固定。 */
+        private Map<String, String> kafkaProperties = new LinkedHashMap<>();
         /** 数据源 Bean 名。默认主数据源。 */
         private String dataSource;
         /**
          * 消费处理方式。默认 {@code jdbc}：有 {@code MirrorDefinition} 时写镜像表。
          * 未注册镜像定义但注册了该域 {@code ChangeHandler} 时，即使保持默认也会走自定义处理。
+         * 只注册 {@code ChangeHandler} 的域不写镜像表，可用于消息通知（通知渠道由接入方实现）。
          * {@code custom}：明确不写镜像表，必须注册该域的 {@code ChangeHandler}。
          */
         private String writer = "jdbc";
@@ -84,10 +99,13 @@ public class DataSyncConsumerProperties {
         resolved.setEnabled(true);
         resolved.setDomain(name);
         resolved.setBootstrapServers(bootstrapServers);
-        resolved.setKafkaProperties(kafkaProperties);
-        resolved.setBatchSize(batchSize);
-        resolved.setRetryBackoffMax(retryBackoffMax);
+        resolved.setKafkaProperties(kafkaPropertiesFor(name));
+        resolved.setBatchSize(domain.getBatchSize() == null ? batchSize : domain.getBatchSize());
+        resolved.setMaxAttempts(domain.getMaxAttempts() == null ? maxAttempts : domain.getMaxAttempts());
+        resolved.setRetryBackoffMax(domain.getRetryBackoffMax() == null
+                ? retryBackoffMax : domain.getRetryBackoffMax());
         resolved.setAlertAfterFailures(alertAfterFailures);
+        resolved.setConcurrency(domain.getConcurrency() == null ? concurrency : domain.getConcurrency());
         resolved.setRebuild(domain.isRebuild());
         PayloadMode mode = PayloadMode.parse(domain.getPayloadMode());
         resolved.setPayloadMode(mode);
@@ -98,5 +116,20 @@ public class DataSyncConsumerProperties {
             resolved.setGroupId(applicationName + "." + name);
         }
         return resolved;
+    }
+
+    /**
+     * 合并公共与指定域的原生 Kafka 配置。该域未配置时只使用公共项，供额外消费者模块继承认证等设置。
+     *
+     * @param name 数据域或通知订阅使用的业务域
+     * @return 新的可变配置副本
+     */
+    public Map<String, String> kafkaPropertiesFor(String name) {
+        Map<String, String> merged = new LinkedHashMap<>(kafkaProperties == null ? Map.of() : kafkaProperties);
+        Domain domain = domains == null ? null : domains.get(name);
+        if (domain != null && domain.getKafkaProperties() != null) {
+            merged.putAll(domain.getKafkaProperties());
+        }
+        return merged;
     }
 }
