@@ -18,7 +18,7 @@
 - 持久化模型与 Mapper：`entity/`、`mapper/`、`src/main/resources/mapper/`（Mapper 同时提供 `TenantSnapshotReader` 四条查询）
 - 业务层：`service/ProductService.java`、`service/ProductDetailService.java`
 - 接入层：`controller/ProductController.java`、`controller/ProductDetailController.java`
-- 统一响应与异常：`common/`
+- 统一响应与异常：`data-sync-example/common/` 与 `common/StarterExceptionHandler.java`
 - 配置：`src/main/resources/application.yml`
 - 业务表：`src/main/resources/ddl/example_product.sql`、`ddl/example_product_detail.sql`
 
@@ -27,10 +27,10 @@
 先在仓库根目录安装 starter：
 
 ```bash
-mvn clean install
+mvn clean install "-Dmaven.test.skip=true"
 ```
 
-本机准备 MySQL（3306）、Redis（6379）、Kafka（9092），地址均为 `127.0.0.1`。本示例数据源库只用 `example_producer`，账号密码写在 `application.yml`（默认 `root/123456`），请按本机环境调整。先启动消费者，再启动本示例。
+本机准备 MySQL（3306）、Redis（6379）、Kafka（9092），地址均为 `127.0.0.1`。本示例数据源库只用 `example_producer`，连接密码由环境变量 `DB_PASSWORD` 注入（账号可用 `DB_USERNAME` 覆盖，默认 `root`）；`EXAMPLE_AUTH_TOKEN` 与 `EXAMPLE_AUTH_TENANT_ID` 注入示例鉴权令牌与租户身份。先启动消费者，再启动本示例。
 
 ## 依赖与配置
 
@@ -61,43 +61,44 @@ mvn clean install
 
 ## 业务接口
 
-响应统一为 `{success, code, message, data, traceId}`，`traceId` 在响应体、响应头与日志中一致。
+响应统一为 `{success, code, message, data, traceId}`，`traceId` 在响应体、响应头与日志中一致。所有接口均需 `Authorization: Bearer $EXAMPLE_AUTH_TOKEN`，租户从认证上下文取得，请求参数与请求体不接受 `tenantId`。
 
 | 方法与路径 | 说明 |
 |---|---|
 | `POST /api/v1/products` | 新增商品（CREATE），PAYLOAD 同事务写业务表并发布完整快照 |
 | `PUT /api/v1/products/{id}` | 修改商品（UPDATE），校验路径主键与请求主键一致及租户归属 |
-| `DELETE /api/v1/products/{id}?tenantId=` | 逻辑删除并发布 DELETE |
-| `GET /api/v1/products/{id}?tenantId=` | 查询单个商品 |
-| `GET /api/v1/products?tenantId=&pageNo=&pageSize=` | 分页查询商品（pageSize 上限 200） |
+| `DELETE /api/v1/products/{id}` | 逻辑删除并发布 DELETE |
+| `GET /api/v1/products/{id}` | 查询单个商品 |
+| `GET /api/v1/products?pageNo=&pageSize=` | 分页查询商品（pageSize 上限 200） |
 | `POST /api/v1/product-details` | 新增商品详情（CREATE），ID 模式同事务只登记主键 |
 | `PUT /api/v1/product-details/{id}` | 修改商品详情（UPDATE） |
-| `DELETE /api/v1/product-details/{id}?tenantId=` | 逻辑删除详情并发布 DELETE |
-| `GET /api/v1/product-details/{id}?tenantId=` | 查询单个详情 |
-| `GET /api/v1/product-details?tenantId=&pageNo=&pageSize=` | 分页查询详情（pageSize 上限 200） |
+| `DELETE /api/v1/product-details/{id}` | 逻辑删除详情并发布 DELETE |
+| `GET /api/v1/product-details/{id}` | 查询单个详情 |
+| `GET /api/v1/product-details?pageNo=&pageSize=` | 分页查询详情（pageSize 上限 200） |
 | `POST /api/v1/republish` | 按租户手动建重发批次。`domains` 可一次传入多个域；只传 `domain` 时重发该域；都不传时重发全部已配置域。响应 `data` 为批次列表 |
-| `GET /api/v1/republish/{batchId}?tenantId=&domain=` | 查询重发批次进度；省略 `domain` 时在已配置域中查找该批次 |
+| `GET /api/v1/republish/{batchId}?domain=` | 查询重发批次进度；省略 `domain` 时在已配置域中查找该批次 |
 
 示例调用：
 
 ```bash
-curl -X POST http://127.0.0.1:9992/api/v1/products -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标","price":89.00,"counter":0}'
+AUTH="-H Authorization:Bearer:$EXAMPLE_AUTH_TOKEN"
 
-curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标静音版","price":99.00,"counter":1}'
+curl -X POST http://127.0.0.1:9992/api/v1/products "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标","price":89.00,"counter":0}'
 
-curl -X POST http://127.0.0.1:9992/api/v1/product-details -H 'Content-Type: application/json' \
-  -d '{"id":2001,"tenantId":1,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
+curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标静音版","price":99.00,"counter":1}'
 
-curl -X POST http://127.0.0.1:9992/api/v1/republish -H 'Content-Type: application/json' \
-  -d '{"tenantId":1}'
+curl -X POST http://127.0.0.1:9992/api/v1/product-details "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":2001,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
 
-curl -X POST http://127.0.0.1:9992/api/v1/republish -H 'Content-Type: application/json' \
-  -d '{"tenantId":1,"domains":["example-product","example-product-detail"]}'
+curl -X POST http://127.0.0.1:9992/api/v1/republish "$AUTH" -H 'Content-Type: application/json' -d '{}'
+
+curl -X POST http://127.0.0.1:9992/api/v1/republish "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"domains":["example-product","example-product-detail"]}'
 ```
 
-`tenantId` 由请求传入仅用于本机联调；真实服务应从登录上下文获取并校验数据归属。
+租户身份由认证上下文提供；真实服务应接入登录认证与数据归属校验。
 
 ## 如何启动
 

@@ -1,26 +1,22 @@
 package com.datasync.example.consumer.service;
 
-import com.datasync.example.consumer.mapper.ProductDetailMirrorMapper;
+import com.datasync.example.common.PageQuery;
+import com.datasync.example.common.PageVO;
 import com.datasync.example.consumer.vo.ProductDetailMirrorVO;
-import org.springframework.stereotype.Service;
-
-import java.util.List;
 
 /**
- * 查询商品详情镜像表。详情来自 Kafka 完整快照，查询结果应包含标题和正文。
+ * 商品详情镜像查询服务接口。
  *
  * @author yuan686
  */
-@Service
-public class ProductDetailMirrorService {
+public interface ProductDetailMirrorService {
 
-    private final ProductDetailMirrorMapper mapper;
-
-    public ProductDetailMirrorService(ProductDetailMirrorMapper mapper) {
-        this.mapper = mapper;
-    }
-
-    public List<ProductDetailMirrorVO> listDetails() {
-        return mapper.listDetails();
-    }
+    /**
+     * 分页查询当前租户下的商品详情镜像。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param query 分页条件
+     * @return 详情镜像分页结果
+     */
+    PageVO<ProductDetailMirrorVO> pageProductDetails(long tenantId, PageQuery query);
 }

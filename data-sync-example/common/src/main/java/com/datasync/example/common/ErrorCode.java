@@ -1,14 +1,15 @@
-package com.datasync.example.producer.common;
+package com.datasync.example.common;
 
 import org.springframework.http.HttpStatus;
 
 /**
- * 示例接口的错误码。
+ * 示例接口集中定义的错误码。
  *
  * @author yuan686
  */
 public enum ErrorCode {
 
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
     INVALID_ARGUMENT(HttpStatus.BAD_REQUEST),
     NOT_FOUND(HttpStatus.NOT_FOUND),
     CONFLICT(HttpStatus.CONFLICT),
@@ -21,6 +22,9 @@ public enum ErrorCode {
         this.status = status;
     }
 
+    /**
+     * @return 该错误码对应的 HTTP 状态码
+     */
     public HttpStatus status() {
         return status;
     }

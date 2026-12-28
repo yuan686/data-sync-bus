@@ -1,11 +1,15 @@
 # 消费端接口测试（IntelliJ HTTP Client / VS Code REST Client）
 # 启动：mvn -pl data-sync-example/consumer -am spring-boot:run
 # 默认端口 9991；如改端口，同步调整 baseUrl。
+# 鉴权令牌由环境变量 EXAMPLE_AUTH_TOKEN 注入，租户身份由服务端从 EXAMPLE_AUTH_TENANT_ID 解析。
 
 @baseUrl = http://127.0.0.1:9991
+@authToken = {{$env.EXAMPLE_AUTH_TOKEN}}
 
-### 查询镜像表中的所有商品（PAYLOAD）
-GET {{baseUrl}}/api/v1/products
+### 分页查询当前租户的商品镜像（PAYLOAD）
+GET {{baseUrl}}/api/v1/products?pageNo=1&pageSize=20
+Authorization: Bearer {{authToken}}
 
-### 查询镜像表中的所有商品详情
-GET {{baseUrl}}/api/v1/product-details
+### 分页查询当前租户的商品详情镜像
+GET {{baseUrl}}/api/v1/product-details?pageNo=1&pageSize=20
+Authorization: Bearer {{authToken}}

@@ -16,10 +16,25 @@
 先在仓库根目录安装 starter，并启动本机 MySQL（3306）、Redis（6379）、Kafka（9092）：
 
 ```bash
-mvn clean install
+mvn clean install "-Dmaven.test.skip=true"
 ```
 
-两端数据源账号密码写在各自 `application.yml` 中，示例默认为 `root/123456`，请按本机环境调整（建议在真实环境改用环境变量注入，不要把密码提交到仓库）。库 `example_producer`、`example_consumer` 由 JDBC URL 的 `createDatabaseIfNotExist=true` 自动创建。
+两端的数据源密码与示例鉴权凭据全部由环境变量注入，不写入仓库：
+
+| 环境变量 | 用途 |
+|---|---|
+| `DB_PASSWORD` | MySQL 连接密码（必填） |
+| `DB_USERNAME` | MySQL 连接账号，默认 `root` |
+| `EXAMPLE_AUTH_TOKEN` | 示例 Bearer 令牌，未配置时服务拒绝所有请求 |
+| `EXAMPLE_AUTH_TENANT_ID` | 令牌对应的租户 ID，服务端据此校验数据归属 |
+
+```bash
+export DB_PASSWORD='<本机 MySQL 密码>'
+export EXAMPLE_AUTH_TOKEN='<自定义联调令牌>'
+export EXAMPLE_AUTH_TENANT_ID=1
+```
+
+库 `example_producer`、`example_consumer` 由 JDBC URL 的 `createDatabaseIfNotExist=true` 自动创建。
 
 ### 建表
 
@@ -50,44 +65,46 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 
 ## 接口触发的联调场景
 
-以下按业务发生顺序调用，两端响应统一为 `{success, code, message, data, traceId}`，`traceId` 同时写入响应头与日志。
+以下按业务发生顺序调用。所有接口均要求 `Authorization: Bearer $EXAMPLE_AUTH_TOKEN`；租户身份由服务端从 `EXAMPLE_AUTH_TENANT_ID` 解析，不接受请求参数或请求体中的 `tenantId`。两端响应统一为 `{success, code, message, data, traceId}`，`traceId` 同时写入响应头与日志。
 
 | 场景 | 接口 | 预期 |
 |---|---|---|
 | 新增商品 | `POST /api/v1/products` | PAYLOAD：业务表与完整快照同事务写入 outbox，消费端镜像表出现该商品 |
 | 修改商品 | `PUT /api/v1/products/{id}` | `aggregate_version` 递增，镜像表更新为新快照 |
-| 逻辑删除商品 | `DELETE /api/v1/products/{id}?tenantId=1` | 业务表 `is_deleted=1`，镜像表按版本置删除标记且保留名称 |
+| 逻辑删除商品 | `DELETE /api/v1/products/{id}` | 业务表 `is_deleted=1`，镜像表按版本置删除标记且保留名称 |
 | 新增详情 | `POST /api/v1/product-details` | ID：outbox `payload_json={}`；relay 回查后 Kafka 与镜像表都是完整详情 |
 | 修改详情 | `PUT /api/v1/product-details/{id}` | relay 再次回查完整行，镜像表更新为新详情 |
-| 逻辑删除详情 | `DELETE /api/v1/product-details/{id}?tenantId=1` | DELETE 不回查；镜像表按版本置删除标记 |
+| 逻辑删除详情 | `DELETE /api/v1/product-details/{id}` | DELETE 不回查；镜像表按版本置删除标记 |
 | 事务回滚 | 以已存在主键再次 `POST /api/v1/products`（409） | 业务表与 `bus_outbox` 同事务回滚，不产生 Kafka 消息 |
 | 手动重发 | `POST /api/v1/republish`、`GET /api/v1/republish/{batchId}` | 可按 `domains` 一次为多个域建批；都不传 `domain`/`domains` 时重发全部已配置域 |
-| 查询镜像 | `GET /api/v1/products`、`GET /api/v1/product-details` | 返回镜像表中的完整商品或详情 |
+| 查询镜像 | `GET /api/v1/products?pageNo=1&pageSize=20`、`GET /api/v1/product-details?pageNo=1&pageSize=20` | 按当前租户分页返回镜像表中的完整商品或详情 |
 
 ### 快速示例
 
 ```bash
+AUTH="-H Authorization:Bearer:$EXAMPLE_AUTH_TOKEN"
+
 # 新增商品 1001（PAYLOAD）
-curl -X POST http://127.0.0.1:9992/api/v1/products -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标","price":89.00,"counter":0}'
+curl -X POST http://127.0.0.1:9992/api/v1/products "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标","price":89.00,"counter":0}'
 
 # 修改商品 1001
-curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标静音版","price":99.00,"counter":1}'
+curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标静音版","price":99.00,"counter":1}'
 
 # 新增详情 2001（ID 模式，提交后由 starter 回查完整快照）
-curl -X POST http://127.0.0.1:9992/api/v1/product-details -H 'Content-Type: application/json' \
-  -d '{"id":2001,"tenantId":1,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
+curl -X POST http://127.0.0.1:9992/api/v1/product-details "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":2001,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
 
 # 逻辑删除商品 1001
-curl -X DELETE 'http://127.0.0.1:9992/api/v1/products/1001?tenantId=1'
+curl -X DELETE http://127.0.0.1:9992/api/v1/products/1001 "$AUTH"
 
-# 查询镜像表
-curl 'http://127.0.0.1:9991/api/v1/products'
-curl 'http://127.0.0.1:9991/api/v1/product-details'
+# 分页查询镜像表
+curl "http://127.0.0.1:9991/api/v1/products?pageNo=1&pageSize=20" "$AUTH"
+curl "http://127.0.0.1:9991/api/v1/product-details?pageNo=1&pageSize=20" "$AUTH"
 ```
 
-示例接口的 `tenantId` 由请求传入，仅用于本机联调；真实业务服务应从登录上下文获取并校验数据归属。
+未提供或提供错误的 Bearer 令牌时返回 `401 UNAUTHORIZED`。生产环境应替换为真实登录认证与权限体系，并仍由认证上下文提供租户身份。
 
 ## 验证 SQL
 

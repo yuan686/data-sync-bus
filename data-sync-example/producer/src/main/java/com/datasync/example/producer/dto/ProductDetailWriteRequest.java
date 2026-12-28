@@ -11,7 +11,6 @@ import jakarta.validation.constraints.Size;
  */
 public record ProductDetailWriteRequest(
         @NotNull Long id,
-        @NotNull Long tenantId,
         @NotNull Long productId,
         @NotBlank String title,
         @NotBlank @Size(max = 20000) String content

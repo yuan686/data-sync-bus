@@ -3,8 +3,8 @@ spring:
     name: example-producer
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/example_producer?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: 123456
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD}
   data:
     redis:
       host: 127.0.0.1
@@ -30,5 +30,10 @@ bus:
     example-product-detail: ID
   kafka:
     bootstrap-servers: 127.0.0.1:9092
+example:
+  auth:
+    token: ${EXAMPLE_AUTH_TOKEN}
+    tenant-id: ${EXAMPLE_AUTH_TENANT_ID}
+
 server:
   port: 9992

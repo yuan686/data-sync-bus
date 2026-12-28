@@ -59,7 +59,7 @@ data-sync-bus/
 └── data-sync-example/                            生产者示例与消费者示例（只演示数据同步镜像，不发布）
 ```
 
-依赖方向单向：`producer-starter → common`，`consumer-starter → common`；生产端与消费端互不依赖，示例模块按角色分别依赖对应 starter。
+依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`（并传递依赖 `common`）；生产端与消费端互不依赖，可选通知模块只依赖消费端而不影响生产端。示例模块按角色分别依赖对应 starter，并复用不发布的 `data-sync-example-common`。
 
 | 制品 | 用途 | 主要传递依赖 |
 |---|---|---|
@@ -100,31 +100,35 @@ Kafka topic bus.v1.{domain}（key=aggregateId）
 
 ## 快速开始（运行示例）
 
-仓库自带一对可独立运行的生产者/消费者示例服务，默认连接本机 MySQL（3306）、Redis（6379）、Kafka（9092）。示例 `application.yml` 中数据源默认 `root/123456`、库名 `example_producer` / `example_consumer`，请按本机环境调整。
+仓库自带一对可独立运行的生产者/消费者示例服务，默认连接本机 MySQL（3306）、Redis（6379）、Kafka（9092）。示例 `application.yml` 通过环境变量注入凭据：`DB_PASSWORD`（必填）、`DB_USERNAME`（默认 `root`）、`EXAMPLE_AUTH_TOKEN`（Bearer 令牌）、`EXAMPLE_AUTH_TENANT_ID`（令牌对应的租户 ID）；库名 `example_producer` / `example_consumer` 由 JDBC URL 自动创建。未配置认证令牌时示例服务拒绝所有请求。
 
 ```bash
-# 1. 安装到本地仓库
-mvn clean install
+# 1. 安装到本地仓库（显式跳过测试）
+mvn clean install "-Dmaven.test.skip=true"
 
-# 2. 创建示例业务表（示例已开 bus.schema-update=true，总线表会自动建）
-mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product.sql
-mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product_detail.sql
+# 2. 注入环境变量（真实密码与令牌不写入仓库）
+export DB_PASSWORD='<本机 MySQL 密码>'
+export EXAMPLE_AUTH_TOKEN='<自定义联调令牌>'
+export EXAMPLE_AUTH_TENANT_ID=1
 
-# 3. 先启动消费者（端口 9991），再启动生产者（端口 9992）
+# 3. 创建示例业务表（示例已开 bus.schema-update=true，总线表会自动建）
+mysql -uroot -p"$DB_PASSWORD" example_producer < data-sync-example/producer/src/main/resources/ddl/example_product.sql
+mysql -uroot -p"$DB_PASSWORD" example_producer < data-sync-example/producer/src/main/resources/ddl/example_product_detail.sql
+
+# 4. 先启动消费者（端口 9991），再启动生产者（端口 9992）
 mvn -pl data-sync-example/consumer -am spring-boot:run
 mvn -pl data-sync-example/producer -am spring-boot:run
 
-# 4. 发布一条商品变更（PAYLOAD）和一条详情变更（ID）
-curl -X POST http://127.0.0.1:9992/api/v1/products \
-  -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标","price":89.00,"counter":0}'
-curl -X POST http://127.0.0.1:9992/api/v1/product-details \
-  -H 'Content-Type: application/json' \
-  -d '{"id":2001,"tenantId":1,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
+# 5. 发布一条商品变更（PAYLOAD）和一条详情变更（ID）
+AUTH="-H Authorization:Bearer:$EXAMPLE_AUTH_TOKEN"
+curl -X POST http://127.0.0.1:9992/api/v1/products "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标","price":89.00,"counter":0}'
+curl -X POST http://127.0.0.1:9992/api/v1/product-details "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":2001,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
 
-# 5. 查询消费端镜像表
-curl http://127.0.0.1:9991/api/v1/products
-curl http://127.0.0.1:9991/api/v1/product-details
+# 6. 分页查询消费端镜像表
+curl "http://127.0.0.1:9991/api/v1/products?pageNo=1&pageSize=20" "$AUTH"
+curl "http://127.0.0.1:9991/api/v1/product-details?pageNo=1&pageSize=20" "$AUTH"
 ```
 
 示例覆盖的联调场景、接口清单与验证 SQL 见下文「示例模块」章节与 `data-sync-example/README.md`。
@@ -362,16 +366,18 @@ public class RepublishController {
     private final DomainRegistry registry;
 
     @PostMapping("/api/v1/republish")
-    public RepublishBatchView create(@RequestBody RepublishCommand cmd) {
+    public RepublishBatchView createRepublishBatch(@RequestBody RepublishCommand cmd) {
+        long tenantId = TenantContext.requireTenantId(); // 从登录上下文获取，禁止信任请求体
         RepublishRequest request = new RepublishRequest();
         request.setDomain("example-product");
         request.setNightOnly(false);          // 默认 true（仅夜间窗口执行）
         // request.setScopeIds(...);          // 可选，最多 500 个
-        return registry.republishService("example-product").createManual(cmd.tenantId(), request);
+        return registry.republishService("example-product").createManual(tenantId, request);
     }
 
     @GetMapping("/api/v1/republish/{batchId}")
-    public RepublishBatchView get(@PathVariable long batchId, @RequestParam long tenantId) {
+    public RepublishBatchView getRepublishBatch(@PathVariable long batchId) {
+        long tenantId = TenantContext.requireTenantId();
         RepublishQuery query = new RepublishQuery();
         query.setBatchId(batchId);
         query.setDomain("example-product");
@@ -1142,12 +1148,12 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 # 构建与测试
 
 ```bash
-# 全量构建与测试（父 POM 使用 Spring Boot 父级，Java 21）
-mvn clean install
+# 全量编译打包安装（父 POM 使用 Spring Boot 父级，Java 21；显式跳过测试）
+mvn clean install "-Dmaven.test.skip=true"
 
-# 只构建某个模块及其依赖
-mvn -pl data-sync-producer-spring-boot-starter -am clean test
-mvn -pl data-sync-consumer-spring-boot-starter -am clean test
+# 编译通过后的独立测试步骤，按测试类运行
+mvn -pl data-sync-producer-spring-boot-starter -am test "-Dmaven.test.skip=false" "-Dtest=OutboxWriterTest,RelayWorkerTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -pl data-sync-consumer-spring-boot-starter -am test "-Dmaven.test.skip=false" "-Dtest=ConsumerWorkerTest,CatchUpTrackerTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 
 # 运行示例
 mvn -pl data-sync-example/producer -am spring-boot:run
@@ -1167,17 +1173,20 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 - `producer`（端口 9992）：同一进程投递两个域。商品走 PAYLOAD，事务内写完整快照；商品详情走 ID，事务内只登记主键，提交后由 starter 回查完整快照再投递。另提供手动重发与查询进度接口。数据同步接入代码在 `producer/.../bus/`。
 - `consumer`（端口 9991）：两个域都直接用消息中的完整快照写镜像。查询接口返回的都是完整业务数据。数据同步接入代码在 `consumer/.../bus/`，镜像表 DDL 在 `consumer/src/main/resources/bus/`。
 
-示例只连本机 MySQL、Redis、Kafka，不依赖任何外部业务工程，不在启动时造演示数据。示例 `application.yml` 中数据源默认 `root/123456`，请按本机环境调整。
+示例只连本机 MySQL、Redis、Kafka，不依赖任何外部业务工程，不在启动时造演示数据。示例 `application.yml` 使用 `${DB_PASSWORD}`、`${EXAMPLE_AUTH_TOKEN}`、`${EXAMPLE_AUTH_TENANT_ID}` 注入凭据，不存储明文密码；未配置令牌时拒绝所有请求。
 
 ## 准备与启动
 
 ```bash
-# 1. 安装 starter
-mvn clean install
+# 1. 安装 starter（显式跳过测试）
+mvn clean install "-Dmaven.test.skip=true"
 
-# 2. 生产端示例：总线表由 bus.schema-update=true 自动创建，另执行商品表与详情表脚本
-mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product.sql
-mysql -uroot -p123456 example_producer < data-sync-example/producer/src/main/resources/ddl/example_product_detail.sql
+# 2. 注入凭据并执行生产端业务表脚本
+export DB_PASSWORD='<本机 MySQL 密码>'
+export EXAMPLE_AUTH_TOKEN='<自定义联调令牌>'
+export EXAMPLE_AUTH_TENANT_ID=1
+mysql -uroot -p"$DB_PASSWORD" example_producer < data-sync-example/producer/src/main/resources/ddl/example_product.sql
+mysql -uroot -p"$DB_PASSWORD" example_producer < data-sync-example/producer/src/main/resources/ddl/example_product_detail.sql
 
 # 3. 先启动消费者（9991），再启动生产者（9992）
 mvn -pl data-sync-example/consumer -am spring-boot:run
@@ -1188,7 +1197,7 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 
 ## 接口与联调场景
 
-两端响应统一为 `{success, code, message, data, traceId}`，`traceId` 同时写入响应头与日志。
+所有接口均要求 `Authorization: Bearer $EXAMPLE_AUTH_TOKEN`，租户身份从认证上下文取得，请求参数/请求体不接受 `tenantId`。两端响应统一为 `{success, code, message, data, traceId}`，`traceId` 同时写入响应头与日志。
 
 生产端接口：
 
@@ -1196,23 +1205,23 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 |---|---|
 | `POST /api/v1/products` | 新增商品（CREATE），同事务写业务表并发布 |
 | `PUT /api/v1/products/{id}` | 修改商品（UPDATE），校验路径主键与请求主键一致及租户归属 |
-| `DELETE /api/v1/products/{id}?tenantId=` | 逻辑删除并发布 DELETE |
-| `GET /api/v1/products/{id}?tenantId=` | 查询单个商品 |
-| `GET /api/v1/products?tenantId=&pageNo=&pageSize=` | 分页查询商品（pageSize 上限 200） |
+| `DELETE /api/v1/products/{id}` | 逻辑删除并发布 DELETE |
+| `GET /api/v1/products/{id}` | 查询单个商品 |
+| `GET /api/v1/products?pageNo=&pageSize=` | 分页查询商品（pageSize 上限 200） |
 | `POST /api/v1/product-details` | 新增商品详情（CREATE），ID 模式同事务只登记主键 |
 | `PUT /api/v1/product-details/{id}` | 修改商品详情（UPDATE） |
-| `DELETE /api/v1/product-details/{id}?tenantId=` | 逻辑删除详情并发布 DELETE |
-| `GET /api/v1/product-details/{id}?tenantId=` | 查询单个详情 |
-| `GET /api/v1/product-details?tenantId=&pageNo=&pageSize=` | 分页查询详情（pageSize 上限 200） |
+| `DELETE /api/v1/product-details/{id}` | 逻辑删除详情并发布 DELETE |
+| `GET /api/v1/product-details/{id}` | 查询单个详情 |
+| `GET /api/v1/product-details?pageNo=&pageSize=` | 分页查询详情（pageSize 上限 200） |
 | `POST /api/v1/republish` | 按租户手动建重发批次。`domains` 可一次传入多个域；只传 `domain` 时重发该域；都不传时重发全部已配置域。响应 `data` 为批次列表 |
-| `GET /api/v1/republish/{batchId}?tenantId=&domain=` | 查询重发批次进度；省略 `domain` 时在已配置域中查找该批次 |
+| `GET /api/v1/republish/{batchId}?domain=` | 查询重发批次进度；省略 `domain` 时在已配置域中查找该批次 |
 
 消费端接口：
 
 | 方法与路径 | 说明 |
 |---|---|
-| `GET /api/v1/products` | 查询镜像表中的所有商品 |
-| `GET /api/v1/product-details` | 查询镜像表中的所有商品详情 |
+| `GET /api/v1/products?pageNo=&pageSize=` | 分页查询当前租户的商品镜像（pageSize 上限 200） |
+| `GET /api/v1/product-details?pageNo=&pageSize=` | 分页查询当前租户的商品详情镜像（pageSize 上限 200） |
 
 联调预期：
 
@@ -1220,43 +1229,45 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 |---|---|---|
 | 新增商品 | `POST /api/v1/products` | PAYLOAD：业务表与完整快照同事务写入，relay 投递后消费端镜像表出现该商品 |
 | 修改商品 | `PUT /api/v1/products/{id}` | `aggregate_version` 递增，镜像表更新为新快照 |
-| 逻辑删除 | `DELETE /api/v1/products/{id}?tenantId=1` | 业务表 `is_deleted=1`，镜像表按版本置删除标记且保留名称 |
+| 逻辑删除 | `DELETE /api/v1/products/{id}` | 业务表 `is_deleted=1`，镜像表按版本置删除标记且保留名称 |
 | 新增详情 | `POST /api/v1/product-details` | ID：outbox 只保存主键；relay 回查完整快照后投递，消费端镜像表出现完整详情 |
 | 事务回滚 | 以已存在主键再次 `POST /api/v1/products`（409） | 业务表与 `bus_outbox` 同事务回滚，不产生 Kafka 消息 |
 | 手动重发 | `POST /api/v1/republish`、`GET /api/v1/republish/{batchId}` | 可一次为多个域建批，并按 `bus.republish.*` 速率/窗口回填 |
-| 查询镜像 | `GET /api/v1/products`、`GET /api/v1/product-details` | 返回镜像表中的完整商品或详情 |
+| 查询镜像 | `GET /api/v1/products?pageNo=1&pageSize=20`、`GET /api/v1/product-details?pageNo=1&pageSize=20` | 返回镜像表中的完整商品或详情 |
 
 示例快速调用：
 
 ```bash
+AUTH="-H Authorization:Bearer:$EXAMPLE_AUTH_TOKEN"
+
 # 新增 1001
-curl -X POST http://127.0.0.1:9992/api/v1/products -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标","price":89.00,"counter":0}'
+curl -X POST http://127.0.0.1:9992/api/v1/products "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标","price":89.00,"counter":0}'
 
 # 修改 1001
-curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 -H 'Content-Type: application/json' \
-  -d '{"id":1001,"tenantId":1,"name":"无线鼠标静音版","price":99.00,"counter":1}'
+curl -X PUT http://127.0.0.1:9992/api/v1/products/1001 "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":1001,"name":"无线鼠标静音版","price":99.00,"counter":1}'
 
 # 逻辑删除 1001
-curl -X DELETE 'http://127.0.0.1:9992/api/v1/products/1001?tenantId=1'
+curl -X DELETE http://127.0.0.1:9992/api/v1/products/1001 "$AUTH"
 
 # 新增详情 2001（ID 投递）
-curl -X POST http://127.0.0.1:9992/api/v1/product-details -H 'Content-Type: application/json' \
-  -d '{"id":2001,"tenantId":1,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
+curl -X POST http://127.0.0.1:9992/api/v1/product-details "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"id":2001,"productId":1001,"title":"无线鼠标详情","content":"静音微动，续航 12 个月。"}'
 
-# 手动重发该租户的全部已配置域
-curl -X POST http://127.0.0.1:9992/api/v1/republish -H 'Content-Type: application/json' -d '{"tenantId":1}'
+# 手动重发当前租户的全部已配置域
+curl -X POST http://127.0.0.1:9992/api/v1/republish "$AUTH" -H 'Content-Type: application/json' -d '{}'
 
 # 只重发指定域
-curl -X POST http://127.0.0.1:9992/api/v1/republish -H 'Content-Type: application/json' \
-  -d '{"tenantId":1,"domains":["example-product","example-product-detail"]}'
+curl -X POST http://127.0.0.1:9992/api/v1/republish "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"domains":["example-product","example-product-detail"]}'
 
-# 查询镜像表
-curl 'http://127.0.0.1:9991/api/v1/products'
-curl 'http://127.0.0.1:9991/api/v1/product-details'
+# 分页查询镜像表
+curl "http://127.0.0.1:9991/api/v1/products?pageNo=1&pageSize=20" "$AUTH"
+curl "http://127.0.0.1:9991/api/v1/product-details?pageNo=1&pageSize=20" "$AUTH"
 ```
 
-示例接口的 `tenantId` 由请求传入，仅用于本机联调；真实业务服务应从登录上下文获取并校验数据归属。
+租户身份由认证上下文提供，不接受请求传入；真实业务服务应接入登录认证与数据归属校验。详细服务级接口文档见 `docs/api/`。
 
 验证 SQL：
 

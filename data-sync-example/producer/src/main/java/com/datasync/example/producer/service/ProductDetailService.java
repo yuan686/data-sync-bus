@@ -1,87 +1,59 @@
 package com.datasync.example.producer.service;
 
-import com.datasync.common.Operation;
-import com.datasync.example.producer.bus.ExampleProductDetail;
-import com.datasync.example.producer.common.ApiException;
-import com.datasync.example.producer.dto.ProductDetailQuery;
+import com.datasync.example.common.PageQuery;
+import com.datasync.example.common.PageVO;
 import com.datasync.example.producer.dto.ProductDetailWriteRequest;
-import com.datasync.example.producer.entity.ProductDetailEntity;
-import com.datasync.example.producer.mapper.ProductDetailMapper;
-import com.datasync.example.producer.vo.PageVO;
 import com.datasync.example.producer.vo.ProductDetailVO;
-import com.datasync.starter.outbox.ChangePublisher;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
- * 商品详情写方法内先落业务表，再在同一事务内按 ID 模式登记主键。
+ * 商品详情业务服务接口，租户身份由调用方从认证上下文取得并传入。
  *
  * @author yuan686
  */
-@Service
-public class ProductDetailService {
+public interface ProductDetailService {
 
-    private final ProductDetailMapper mapper;
-    private final ChangePublisher publisher;
+    /**
+     * 新增商品详情并在同一事务内登记主键。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param request 详情写入参数
+     * @return 新增后的详情视图
+     */
+    ProductDetailVO createProductDetail(long tenantId, ProductDetailWriteRequest request);
 
-    public ProductDetailService(ProductDetailMapper mapper, ChangePublisher publisher) {
-        this.mapper = mapper;
-        this.publisher = publisher;
-    }
+    /**
+     * 修改商品详情并在同一事务内登记主键。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param id 详情主键
+     * @param request 详情写入参数
+     * @return 修改后的详情视图
+     */
+    ProductDetailVO updateProductDetail(long tenantId, long id, ProductDetailWriteRequest request);
 
-    @Transactional(rollbackFor = Exception.class)
-    public ProductDetailVO create(ProductDetailWriteRequest request) {
-        mapper.insert(toEntity(request));
-        publisher.publish(ExampleProductDetail.DETAIL, request.tenantId(), List.of(request.id()), Operation.CREATE);
-        return get(request.id(), request.tenantId());
-    }
+    /**
+     * 逻辑删除详情并发布 DELETE 变更。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param id 详情主键
+     */
+    void deleteProductDetail(long tenantId, long id);
 
-    @Transactional(rollbackFor = Exception.class)
-    public ProductDetailVO update(long id, ProductDetailWriteRequest request) {
-        if (!request.id().equals(id)) {
-            throw ApiException.invalid("路径主键与请求主键不一致");
-        }
-        if (mapper.update(toEntity(request)) == 0) {
-            throw ApiException.notFound("商品详情不存在或不属于当前租户: id=" + id + ", tenantId=" + request.tenantId());
-        }
-        publisher.publish(ExampleProductDetail.DETAIL, request.tenantId(), List.of(id), Operation.UPDATE);
-        return get(id, request.tenantId());
-    }
+    /**
+     * 按主键与租户查询单个详情。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param id 详情主键
+     * @return 详情视图
+     */
+    ProductDetailVO getProductDetail(long tenantId, long id);
 
-    @Transactional(rollbackFor = Exception.class)
-    public void delete(long id, long tenantId) {
-        if (mapper.logicalDelete(id, tenantId) == 0) {
-            throw ApiException.notFound("商品详情不存在或不属于当前租户: id=" + id + ", tenantId=" + tenantId);
-        }
-        publisher.delete(ExampleProductDetail.DETAIL, tenantId, List.of(id));
-    }
-
-    @Transactional(readOnly = true)
-    public ProductDetailVO get(long id, long tenantId) {
-        ProductDetailEntity entity = mapper.selectByIdAndTenant(id, tenantId);
-        if (entity == null) {
-            throw ApiException.notFound("商品详情不存在或不属于当前租户: id=" + id + ", tenantId=" + tenantId);
-        }
-        return ProductDetailVO.from(entity);
-    }
-
-    @Transactional(readOnly = true)
-    public PageVO<ProductDetailVO> page(ProductDetailQuery query) {
-        int offset = (query.pageNo() - 1) * query.pageSize();
-        List<ProductDetailVO> rows = mapper.pageByTenant(query.tenantId(), offset, query.pageSize())
-                .stream().map(ProductDetailVO::from).toList();
-        return new PageVO<>(mapper.countByTenant(query.tenantId()), query.pageNo(), query.pageSize(), rows);
-    }
-
-    private ProductDetailEntity toEntity(ProductDetailWriteRequest request) {
-        ProductDetailEntity entity = new ProductDetailEntity();
-        entity.setId(request.id());
-        entity.setTenantId(request.tenantId());
-        entity.setProductId(request.productId());
-        entity.setTitle(request.title());
-        entity.setContent(request.content());
-        return entity;
-    }
+    /**
+     * 分页查询当前租户下的商品详情。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param query 分页条件
+     * @return 详情分页结果
+     */
+    PageVO<ProductDetailVO> pageProductDetails(long tenantId, PageQuery query);
 }

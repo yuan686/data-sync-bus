@@ -3,8 +3,8 @@ spring:
     name: example-consumer
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/example_consumer?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: 123456
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD}
 
 mybatis-plus:
   mapper-locations: classpath*:mapper/*.xml
@@ -25,6 +25,11 @@ data-sync:
       example-product-detail:
         enabled: true
         schema-update: true
+
+example:
+  auth:
+    token: ${EXAMPLE_AUTH_TOKEN}
+    tenant-id: ${EXAMPLE_AUTH_TENANT_ID}
 
 server:
   port: 9991

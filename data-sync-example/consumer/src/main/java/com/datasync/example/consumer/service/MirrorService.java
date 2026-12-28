@@ -1,27 +1,22 @@
 package com.datasync.example.consumer.service;
 
-import com.datasync.example.consumer.mapper.MirrorMapper;
+import com.datasync.example.common.PageQuery;
+import com.datasync.example.common.PageVO;
 import com.datasync.example.consumer.vo.ProductMirrorVO;
-import org.springframework.stereotype.Service;
-
-import java.util.List;
 
 /**
- * 查询商品镜像表。示例直接读镜像；真实业务若依赖全集，应先注入 {@code DataSyncConsumers}
- * 并判断 {@code SyncStatus.isCaughtUp()}。
+ * 商品镜像查询服务接口。
  *
  * @author yuan686
  */
-@Service
-public class MirrorService {
+public interface MirrorService {
 
-    private final MirrorMapper mapper;
-
-    public MirrorService(MirrorMapper mapper) {
-        this.mapper = mapper;
-    }
-
-    public List<ProductMirrorVO> listProducts() {
-        return mapper.listProducts();
-    }
+    /**
+     * 分页查询当前租户下的商品镜像。
+     *
+     * @param tenantId 认证后的租户 ID
+     * @param query 分页条件
+     * @return 商品镜像分页结果
+     */
+    PageVO<ProductMirrorVO> pageProducts(long tenantId, PageQuery query);
 }

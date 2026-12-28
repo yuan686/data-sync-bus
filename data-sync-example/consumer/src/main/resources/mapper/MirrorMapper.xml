@@ -15,10 +15,17 @@
         <result property="syncedTime" column="synced_time"/>
     </resultMap>
 
-    <select id="listProducts" resultMap="mirrorMap">
+    <select id="pageByTenant" resultMap="mirrorMap">
         SELECT product_id, tenant_id, product_name, price, counter, changed_at,
                is_deleted, aggregate_version, synced_time
         FROM mirror_example_product
+        WHERE tenant_id = #{tenantId} AND is_deleted = 0
         ORDER BY product_id
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countByTenant" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM mirror_example_product
+        WHERE tenant_id = #{tenantId} AND is_deleted = 0
     </select>
 </mapper>

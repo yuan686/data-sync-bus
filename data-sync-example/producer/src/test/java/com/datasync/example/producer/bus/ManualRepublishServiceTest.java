@@ -2,8 +2,8 @@ package com.datasync.example.producer.bus;
 
 import com.datasync.common.republish.RepublishBatchView;
 import com.datasync.common.republish.RepublishRequest;
-import com.datasync.example.producer.common.ApiException;
-import com.datasync.example.producer.common.ErrorCode;
+import com.datasync.example.common.ApiException;
+import com.datasync.example.common.ErrorCode;
 import com.datasync.starter.config.DomainComponents;
 import com.datasync.starter.domain.DomainRegistry;
 import com.datasync.starter.republish.RepublishService;
@@ -32,14 +32,14 @@ class ManualRepublishServiceTest {
 
     private final RepublishService productRepublish = mock(RepublishService.class);
     private final RepublishService detailRepublish = mock(RepublishService.class);
-    private final ManualRepublishService service = new ManualRepublishService(registry());
+    private final ManualRepublishService service = new ManualRepublishServiceImpl(registry());
 
     @Test
     void omittedDomainCreatesBatchForEveryConfiguredDomain() {
         when(productRepublish.createManual(eq(1L), any())).thenReturn(view("example-product", 11L));
         when(detailRepublish.createManual(eq(1L), any())).thenReturn(view("example-product-detail", 12L));
 
-        List<RepublishBatchView> batches = service.create(new RepublishCommand(1L, null, null));
+        List<RepublishBatchView> batches = service.createRepublishBatches(1L, new RepublishCommand(null, null));
 
         assertEquals(List.of(11L, 12L), batches.stream().map(RepublishBatchView::getBatchId).toList());
         ArgumentCaptor<RepublishRequest> request = ArgumentCaptor.forClass(RepublishRequest.class);
@@ -51,8 +51,8 @@ class ManualRepublishServiceTest {
     void singleDomainStillCreatesOnlyThatDomain() {
         when(detailRepublish.createManual(eq(1L), any())).thenReturn(view("example-product-detail", 12L));
 
-        List<RepublishBatchView> batches = service.create(
-                new RepublishCommand(1L, "example-product-detail", null));
+        List<RepublishBatchView> batches = service.createRepublishBatches(
+                1L, new RepublishCommand("example-product-detail", null));
 
         assertEquals(List.of("example-product-detail"), batches.stream().map(RepublishBatchView::getDomain).toList());
         verify(productRepublish, never()).createManual(any(), any());
@@ -63,8 +63,8 @@ class ManualRepublishServiceTest {
         when(productRepublish.createManual(eq(1L), any())).thenReturn(view("example-product", 11L));
         when(detailRepublish.createManual(eq(1L), any())).thenReturn(view("example-product-detail", 12L));
 
-        List<RepublishBatchView> batches = service.create(new RepublishCommand(
-                1L, null, List.of("example-product", "example-product-detail", "example-product")));
+        List<RepublishBatchView> batches = service.createRepublishBatches(1L, new RepublishCommand(
+                null, List.of("example-product", "example-product-detail", "example-product")));
 
         assertEquals(List.of("example-product", "example-product-detail"),
                 batches.stream().map(RepublishBatchView::getDomain).toList());
@@ -72,8 +72,8 @@ class ManualRepublishServiceTest {
 
     @Test
     void unknownDomainDoesNotCreateAnyBatch() {
-        ApiException error = assertThrows(ApiException.class, () -> service.create(
-                new RepublishCommand(1L, null, List.of("example-product", "unknown-domain"))));
+        ApiException error = assertThrows(ApiException.class, () -> service.createRepublishBatches(
+                1L, new RepublishCommand(null, List.of("example-product", "unknown-domain"))));
 
         assertEquals(ErrorCode.INVALID_ARGUMENT, error.code());
         verify(productRepublish, never()).createManual(any(), any());
@@ -82,8 +82,8 @@ class ManualRepublishServiceTest {
 
     @Test
     void rejectsDomainAndDomainsTogether() {
-        ApiException error = assertThrows(ApiException.class, () -> service.create(
-                new RepublishCommand(1L, "example-product", List.of("example-product-detail"))));
+        ApiException error = assertThrows(ApiException.class, () -> service.createRepublishBatches(
+                1L, new RepublishCommand("example-product", List.of("example-product-detail"))));
 
         assertEquals(ErrorCode.INVALID_ARGUMENT, error.code());
         verify(productRepublish, never()).createManual(any(), any());
@@ -94,7 +94,7 @@ class ManualRepublishServiceTest {
         when(productRepublish.get(eq(1L), any())).thenThrow(new NotFoundException("重发批次不存在或不属于当前租户"));
         when(detailRepublish.get(eq(1L), any())).thenReturn(view("example-product-detail", 12L));
 
-        RepublishBatchView view = service.get(12L, 1L, null);
+        RepublishBatchView view = service.getRepublishBatch(12L, 1L, null);
 
         assertEquals("example-product-detail", view.getDomain());
         assertEquals(12L, view.getBatchId());
@@ -105,7 +105,7 @@ class ManualRepublishServiceTest {
         when(productRepublish.get(eq(1L), any())).thenThrow(new NotFoundException("重发批次不存在或不属于当前租户"));
         when(detailRepublish.get(eq(1L), any())).thenThrow(new NotFoundException("重发批次不存在或不属于当前租户"));
 
-        ApiException error = assertThrows(ApiException.class, () -> service.get(99L, 1L, null));
+        ApiException error = assertThrows(ApiException.class, () -> service.getRepublishBatch(99L, 1L, null));
         assertEquals(ErrorCode.NOT_FOUND, error.code());
     }
 

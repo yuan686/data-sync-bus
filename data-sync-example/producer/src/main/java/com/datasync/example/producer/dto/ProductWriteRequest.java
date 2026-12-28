@@ -14,7 +14,6 @@ import java.math.BigDecimal;
  */
 public record ProductWriteRequest(
         @NotNull Long id,
-        @NotNull Long tenantId,
         @NotBlank String name,
         @NotNull @DecimalMin("0.00") BigDecimal price,
         @Min(0) Integer counter

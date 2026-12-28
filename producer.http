@@ -1,19 +1,20 @@
 # 生产端接口测试（IntelliJ HTTP Client / VS Code REST Client）
 # 启动：mvn -pl data-sync-example/producer -am spring-boot:run
 # 默认端口 9992；如改端口，同步调整 baseUrl。
+# 鉴权令牌由环境变量 EXAMPLE_AUTH_TOKEN 注入，租户身份由服务端从 EXAMPLE_AUTH_TENANT_ID 解析。
 
 @baseUrl = http://127.0.0.1:9992
-@tenantId = 1
+@authToken = {{$env.EXAMPLE_AUTH_TOKEN}}
 @productId = 5001
 @detailId = 6001
 
 ### 1. 新增商品（CREATE：写业务表 + outbox）
 POST {{baseUrl}}/api/v1/products
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
   "id": {{productId}},
-  "tenantId": {{tenantId}},
   "name": "HTTP测试商品",
   "price": 99.00,
   "counter": 1
@@ -21,32 +22,35 @@ Content-Type: application/json
 
 ### 2. 修改商品（UPDATE）
 PUT {{baseUrl}}/api/v1/products/{{productId}}
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
   "id": {{productId}},
-  "tenantId": {{tenantId}},
   "name": "HTTP测试商品-已修改",
   "price": 109.50,
   "counter": 2
 }
 
 ### 3. 逻辑删除商品（DELETE）
-DELETE {{baseUrl}}/api/v1/products/{{productId}}?tenantId={{tenantId}}
+DELETE {{baseUrl}}/api/v1/products/{{productId}}
+Authorization: Bearer {{authToken}}
 
 ### 4. 查询单个商品
-GET {{baseUrl}}/api/v1/products/{{productId}}?tenantId={{tenantId}}
+GET {{baseUrl}}/api/v1/products/{{productId}}
+Authorization: Bearer {{authToken}}
 
 ### 5. 分页查询商品
-GET {{baseUrl}}/api/v1/products?tenantId={{tenantId}}&pageNo=1&pageSize=20
+GET {{baseUrl}}/api/v1/products?pageNo=1&pageSize=20
+Authorization: Bearer {{authToken}}
 
 ### 6. 事务回滚验证：用已存在主键再次新增，应返回 409 且不产生 outbox
 POST {{baseUrl}}/api/v1/products
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
   "id": {{productId}},
-  "tenantId": {{tenantId}},
   "name": "重复主键",
   "price": 1.00,
   "counter": 0
@@ -54,11 +58,11 @@ Content-Type: application/json
 
 ### 7. 新增商品详情（ID 模式：事务内只登记主键，提交后 starter 回查完整快照再投递）
 POST {{baseUrl}}/api/v1/product-details
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
   "id": {{detailId}},
-  "tenantId": {{tenantId}},
   "productId": {{productId}},
   "title": "HTTP测试详情",
   "content": "详情正文较大，事务内只登记主键。"
@@ -66,11 +70,10 @@ Content-Type: application/json
 
 ### 8. 手动重发：当前已配置的全部域（响应 data 为批次列表）
 POST {{baseUrl}}/api/v1/republish
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
-{
-  "tenantId": {{tenantId}}
-}
+{}
 
 > {%
     client.global.set("batchId", response.body.data[0].batchId);
@@ -78,12 +81,13 @@ Content-Type: application/json
 
 ### 9. 手动重发：指定多个域
 POST {{baseUrl}}/api/v1/republish
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
-  "tenantId": {{tenantId}},
   "domains": ["example-product", "example-product-detail"]
 }
 
 ### 10. 查询重发批次进度
-GET {{baseUrl}}/api/v1/republish/{{batchId}}?tenantId={{tenantId}}
+GET {{baseUrl}}/api/v1/republish/{{batchId}}
+Authorization: Bearer {{authToken}}
