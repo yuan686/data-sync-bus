@@ -23,7 +23,7 @@ features:
   - title: 事务内 outbox
     details: 业务写表与事件登记处于同一事务，回滚不留消息；PAYLOAD 写入完整快照，ID 模式只登记主键，提交后由 relay 回查。
   - title: 按聚合分片的有界 relay
-    details: Redisson 分片锁竞争归属 + MySQL SKIP LOCKED 领取，aggregateId 作为 Kafka key；内置租约续期、指数退避与死信重放。
+    details: Redisson 分片锁竞争归属 + 条件更新抢占领取，aggregateId 作为 Kafka key；内置租约续期、指数退避与死信重放。
   - title: 幂等镜像写入
     details: 消费端只声明 MirrorDefinition，按 aggregate_version 条件 UPSERT；建表补列、位点提交、失败暂停与追平状态由 starter 负责。
   - title: 可靠通知可选模块
@@ -97,7 +97,7 @@ data-sync-bus/
 | JDK | 21（编译 `--release 21`） |
 | Spring Boot | 3.5.x（父 POM 为 `spring-boot-starter-parent:3.5.16`） |
 | Maven | 3.9+ |
-| 数据库 | MySQL 8（`bus_outbox.payload_json` 使用 `json` 类型、领取依赖 `SKIP LOCKED`、写入依赖 `ON DUPLICATE KEY UPDATE`） |
+| 数据库 | MySQL 8（`bus_outbox.payload_json` 使用 `json` 类型、条件更新抢占领取、写入依赖 `ON DUPLICATE KEY UPDATE`） |
 | Kafka | 生产端依赖 `kafka-clients`；消费端依赖 Kafka 订阅 |
 | Redis | 仅生产端开启 relay / 回填 / 清理时必需（Redisson 分片锁、广播唤醒）；只写 outbox 模式可不连 Redis |
 | 其它 | 消费端使用 JDBC 写镜像表，不需要 Redis 与 MyBatis-Plus |

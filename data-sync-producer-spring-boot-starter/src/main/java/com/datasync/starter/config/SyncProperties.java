@@ -36,6 +36,7 @@ public class SyncProperties {
     private static final long LEASE_TIMEOUT_MARGIN_MS = 5000L;
     private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
     private static final String DEFAULT_PRODUCER_NAME = "unknown";
+    private static final int MAX_PRODUCER_LENGTH = 128;
 
     /** 完整模式总开关。默认 {@code false}。 */
     private boolean enabled = false;
@@ -186,11 +187,18 @@ public class SyncProperties {
      * @return producer 名称
      */
     public String producerName(Environment environment) {
+        String name;
         if (StringUtils.hasText(producer)) {
-            return producer;
+            name = producer;
+        } else {
+            String applicationName = environment.getProperty(APPLICATION_NAME_PROPERTY, DEFAULT_PRODUCER_NAME);
+            name = StringUtils.hasText(applicationName) ? applicationName : DEFAULT_PRODUCER_NAME;
         }
-        String applicationName = environment.getProperty(APPLICATION_NAME_PROPERTY, DEFAULT_PRODUCER_NAME);
-        return StringUtils.hasText(applicationName) ? applicationName : DEFAULT_PRODUCER_NAME;
+        if (name.length() > MAX_PRODUCER_LENGTH) {
+            throw new IllegalStateException("生产者名称长度不能超过 " + MAX_PRODUCER_LENGTH
+                    + " 个字符（bus_outbox.producer 列宽）：" + name);
+        }
+        return name;
     }
 
     /**
@@ -269,6 +277,19 @@ public class SyncProperties {
         }
         if (republish.getIntervalDays() < 1 || republish.getMaxFailCount() < 1 || republish.getRunBudgetMs() < 1) {
             throw new IllegalStateException("bus.republish.interval-days / max-fail-count / run-budget-ms 必须为正数");
+        }
+        if (republish.getBackpressure() < 0) {
+            throw new IllegalStateException("bus.republish.backpressure 不能为负数");
+        }
+        if (republish.getWindowStart() == null || republish.getWindowEnd() == null) {
+            throw new IllegalStateException("bus.republish.window-start 与 window-end 不能为空");
+        }
+        if (republish.getCron() == null || republish.getCron().isBlank()
+                || cleanup.getCron() == null || cleanup.getCron().isBlank()) {
+            throw new IllegalStateException("bus.republish.cron 与 bus.cleanup.cron 不能为空");
+        }
+        if (publisher.getMaxMessageBytes() < 1) {
+            throw new IllegalStateException("bus.publisher.max-message-bytes 必须大于 0");
         }
         try {
             ZoneId.of(republish.getZone());

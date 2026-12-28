@@ -9,6 +9,7 @@ import com.datasync.starter.config.DomainComponents;
 import com.datasync.starter.domain.DomainRegistry;
 import com.datasync.starter.support.NotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ public class ManualRepublishServiceImpl implements ManualRepublishService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public List<RepublishBatchView> createRepublishBatches(long tenantId, RepublishCommand command) {
         List<String> domains = resolveDomains(command);
         List<RepublishBatchView> batches = new ArrayList<>(domains.size());

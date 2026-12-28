@@ -33,6 +33,9 @@ public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C>
 
     private static final int FIXED_COLUMN_COUNT = 5;
     private static final String NOW_MILLIS_EXPR = "NOW(3)";
+    private static final Set<String> RESERVED_COLUMNS = Set.of(MirrorDefinition.COLUMN_TENANT_ID,
+            MirrorDefinition.COLUMN_IS_DELETED, MirrorDefinition.COLUMN_OCCURRED_AT,
+            MirrorDefinition.COLUMN_AGGREGATE_VERSION, MirrorDefinition.COLUMN_SYNCED_TIME);
     private static final String VERSION_CONDITION =
             "VALUES(" + MirrorDefinition.COLUMN_AGGREGATE_VERSION + ") >= COALESCE("
                     + MirrorDefinition.COLUMN_AGGREGATE_VERSION + ", 0)";
@@ -59,6 +62,11 @@ public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C>
         }
         if (columns.keySet().stream().anyMatch(c -> !SqlTexts.isIdentifier(c))) {
             throw new IllegalArgumentException("业务列名不合法");
+        }
+        for (String column : columns.keySet()) {
+            if (column.equals(keyColumn) || RESERVED_COLUMNS.contains(column)) {
+                throw new IllegalArgumentException("业务列不能与主键列或总线维护列重名：" + column);
+            }
         }
         this.jdbcTemplate = jdbcTemplate;
         this.keyColumn = keyColumn;

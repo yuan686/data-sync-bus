@@ -288,14 +288,14 @@ public void pay(long orderId, long tenantId) {
 ### 6.1 事务内写入（`outbox` 包）
 
 1. `ChangeRecorder` 通过 `TransactionSynchronizationManager` 绑定 `Buffer`，在 `beforeCommit` 阶段执行写入；`OutboxWriter` 再次检查真实事务。
-2. `AggregateVersionLocker` 按主键升序分批（500）`ensureRows` 占位并 `FOR UPDATE` 锁 `bus_aggregate_version` 行，再统一 `version+1` 取回新版本。
+2. `AggregateVersionLocker` 按主键升序分批（500），用 `INSERT ... ON DUPLICATE KEY UPDATE` 占位并持有 `bus_aggregate_version` 行写锁，再统一 `version+1` 取回新版本。
 3. PAYLOAD 在锁版本后调用 `loadSnapshot`/loader 读取最终快照并校验大小；`OutboxWriter.writeRows` 生成雪花 `event_id`，写入 `bus_outbox`（`status=0`）。
 4. `OutboxNotification` 在 `afterCommit` 唤醒 relay；`RealtimeOverrideTracker` 也在 `afterCommit` 标记实时覆盖（回滚不标记）。
 
 ### 6.2 relay 投递（`delivery` 包）
 
 - 每分片一个线程；Redisson 分片锁 `bus:relay:{domain}:{shard}` 使用看门狗自动续期。
-- 领取按同聚合队头 + 三级优先级（重试回收 → CHANGE → REPUBLISH），`SELECT ... FOR UPDATE SKIP LOCKED`，同事务置 `INFLIGHT` 与 `lease_until = NOW(3)+leaseMs`。
+- 领取按同聚合队头 + 三级优先级（重试回收 → CHANGE → REPUBLISH），单条查询 `LIMIT` 后以条件更新置 `INFLIGHT` 与 `lease_until = NOW(3)+leaseMs`；并发竞争更新行数不足时整事务回滚重试，不使用行锁查询。
 - 发送前/等待期间按 `renewIntervalMs` 续租；续租失租超过 `renewStaleMs` 则本轮不回写。
 - ID 模式在领取后、发送前批量回查（`IdSnapshotHydrator`）；`DELETE` 不回查；回查失败或缺行按可重试处理，不会把 `{}` 投递到 Kafka。
 - `MessageDispatcher` 以 `key=aggregateId`、`value=EnvelopeCodec.write(envelope)` 异步提交并 `flush()`；信封超过该域消息上限或组装异常直接判不可重试。

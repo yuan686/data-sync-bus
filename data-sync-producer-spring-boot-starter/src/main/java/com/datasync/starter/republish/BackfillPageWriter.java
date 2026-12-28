@@ -15,6 +15,7 @@ import com.datasync.starter.outbox.OutboxWriter;
 import com.datasync.starter.support.Transactions;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
@@ -30,7 +31,7 @@ import java.util.Set;
  */
 public class BackfillPageWriter {
 
-    /** 单事务内跳过空租户/空范围的上限，避免无界循环。 */
+    /** 单事务内跳过空租户/空范围的上限，避免无界循环；达到后落游标并暂停，下个 tick 从当前范围继续。 */
     static final int MAX_EMPTY_STEPS = 1000;
 
     private final OutboxWriter outboxWriter;
@@ -40,6 +41,7 @@ public class BackfillPageWriter {
     private final PayloadMode payloadMode;
     private final TransactionTemplate tx;
     private final ZoneId zone;
+    private final Clock clock;
 
     public BackfillPageWriter(OutboxWriter outboxWriter, RepublishMapper batchMapper,
                               RealtimeOverrideTracker overrides, SyncProperties properties) {
@@ -55,6 +57,7 @@ public class BackfillPageWriter {
         this.payloadMode = properties.payloadMode(properties.getDomain());
         this.tx = tx;
         this.zone = ZoneId.of(properties.getRepublish().getZone());
+        this.clock = Clock.system(zone);
     }
 
     /** @param finished 批次已遍历完成 @param written 本页写出行数（被实时覆盖的聚合不计） */
@@ -88,19 +91,16 @@ public class BackfillPageWriter {
                 if (!page.isEmpty()) {
                     int written = writeSnapshot(batch, dataDomain, tenantId, page);
                     batchMapper.advance(batch.getId(), tenantId, scopeId, page.get(page.size() - 1), written,
-                            LocalDateTime.now(), LocalDateTime.now());
+                            LocalDateTime.now(clock), LocalDateTime.now(clock));
                     return new PageResult(written, false);
                 }
                 Long nextScope = dataDomain.nextScope(tenantId, scopeId, scope);
                 afterId = null;
                 if (++emptySteps >= MAX_EMPTY_STEPS) {
-                    if (manual) {
-                        batchMapper.markStatus(batch.getId(), BatchStatus.PAUSED.code(), LocalDateTime.now());
-                        return new PageResult(0, false);
-                    }
-                    Long nextTenant = dataDomain.nextTenant(tenantId);
-                    batchMapper.advance(batch.getId(), nextTenant, null, null, 0,
-                            LocalDateTime.now(), LocalDateTime.now());
+                    // 停留在当前已检查的空范围并暂停（手动与定期一致），不跳过剩余范围，下个 tick 从当前范围之后继续。
+                    LocalDateTime now = LocalDateTime.now(clock);
+                    batchMapper.advance(batch.getId(), tenantId, scopeId, null, 0, now, now);
+                    batchMapper.markStatus(batch.getId(), BatchStatus.PAUSED.code(), now);
                     return new PageResult(0, false);
                 }
                 scopeId = nextScope;
@@ -110,12 +110,13 @@ public class BackfillPageWriter {
             }
             tenantId = dataDomain.nextTenant(tenantId);
             if (tenantId != null && ++emptySteps >= MAX_EMPTY_STEPS) {
-                batchMapper.advance(batch.getId(), tenantId, null, null, 0,
-                        LocalDateTime.now(), LocalDateTime.now());
+                LocalDateTime now = LocalDateTime.now(clock);
+                batchMapper.advance(batch.getId(), tenantId, null, null, 0, now, now);
                 return new PageResult(0, false);
             }
         }
-        batchMapper.markStatus(batch.getId(), BatchStatus.DONE.code(), LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now(clock);
+        batchMapper.markStatus(batch.getId(), BatchStatus.DONE.code(), now);
         return new PageResult(0, true);
     }
 

@@ -34,7 +34,7 @@
 <path d="M620,56 H1130 Q1140,56 1140,66 V90 H610 V66 Q610,56 620,56 Z" fill="#0d9488"/>
 <text x="624" y="79" class="th" text-anchor="start">② RelayWorker 可靠投递（每分片 1 线程，默认 8 分片）</text>
 <text x="624" y="110.0" class="t" text-anchor="start">分片锁 bus:relay:{domain}:{shard} → 领取 PENDING / RETRY 行</text>
-<text x="624" y="129.0" class="t" text-anchor="start">SELECT ... FOR UPDATE SKIP LOCKED，同聚合按队头顺序</text>
+<text x="624" y="129.0" class="t" text-anchor="start">单条查询 + 条件更新抢占，同聚合按队头顺序</text>
 <text x="624" y="148.1" class="t" text-anchor="start">ID 模式先 loadSnapshot 补全 → Producer.send → flush</text>
 <text x="624" y="167.1" class="t" text-anchor="start">成功 SENT / 可重试 RETRY（退避）/ 超限或致命 DEAD + bus_dead_letter</text>
 <rect x="40" y="196" width="1100" height="88" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>

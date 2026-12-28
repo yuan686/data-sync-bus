@@ -278,7 +278,7 @@ data-sync:
 
 ### 6.4 执行器领取、租约与重试
 
-- `NotificationIntentDispatcher` 启动 `dispatch.threads` 个线程，按 `poll-interval` 轮询。每次领取使用 `NotificationIntentStore.claim`：在事务中查询"到期的 `PENDING` / 到期重试的 `RETRY_WAIT`"，并对同 `(subscriber, channel, ordering_key)` 的已提交前序意图做反连接，**只有该意图是排序键下最靠前且前序全部已成功/已取消/已确认时才可领取**；通过 `LIMIT 1 ... FOR UPDATE OF i SKIP LOCKED` 避免多实例争抢，更新为 `SENDING` 并写入 `claim_token` 与租约到期时间。
+- `NotificationIntentDispatcher` 启动 `dispatch.threads` 个线程，按 `poll-interval` 轮询。每次领取使用 `NotificationIntentStore.claim`：查询"到期的 `PENDING` / 到期重试的 `RETRY_WAIT`"，并对同 `(subscriber, channel, ordering_key)` 的已提交前序意图做反连接，**只有该意图是排序键下最靠前且前序全部已成功/已取消/已确认时才可领取**；通过带 `status`、`attempts` 条件的条件更新抢占为 `SENDING` 并写入 `claim_token` 与租约到期时间，并发竞争失败返回空等待下轮，不依赖行锁查询。
 - 发送完成或失败后按结果更新状态；发送结果只由持有 `claim_token` 的领取者写入。
 - 租约用于崩溃恢复：实例在 `SENDING` 状态下宕机，租约到期后其他实例通过 `recoverExpired` 回收；因为不知道渠道是否已受理，回收后与 `unknown` 同样处理（幂等渠道可重试，非幂等渠道按结果不明保留）。
 - 重试退避从 `retry-base-delay` 指数增长到 `retry-max-delay`。

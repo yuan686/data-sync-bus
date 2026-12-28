@@ -31,8 +31,6 @@ import java.util.UUID;
 public class BackfillExecutor {
 
     private static final long MILLIS_PER_SECOND = 1000L;
-    private static final List<String> TRIGGER_PRIORITY =
-            List.of(RepublishBatch.TRIGGER_MANUAL, RepublishBatch.TRIGGER_SCHEDULED);
 
     private final SyncProperties.Republish config;
     private final String domain;
@@ -187,23 +185,9 @@ public class BackfillExecutor {
         }
     }
 
-    /** 手动批次优先，同类按创建先后；窗口外只取不限夜间的批次。 */
+    /** 手动批次优先，同类按创建先后；窗口外只取不限夜间的批次。单条 SQL 排序取最前一条。 */
     private RepublishBatch pick(boolean inWindow) {
-        RepublishBatch picked = null;
-        for (String trigger : TRIGGER_PRIORITY) {
-            picked = batchMapper.selectOne(new LambdaQueryWrapper<RepublishBatch>()
-                    .eq(RepublishBatch::getDomain, domain)
-                    .eq(RepublishBatch::getIsDeleted, BusConstants.NOT_DELETED)
-                    .eq(RepublishBatch::getTriggerType, trigger)
-                    .in(RepublishBatch::getStatus, BatchStatus.WAITING.code(), BatchStatus.RUNNING.code(),
-                            BatchStatus.PAUSED.code())
-                    .eq(!inWindow, RepublishBatch::getNightOnly, RepublishBatch.NIGHT_ONLY_FALSE)
-                    .orderByAsc(RepublishBatch::getId)
-                    .last("LIMIT 1"));
-            if (picked != null) {
-                break;
-            }
-        }
+        RepublishBatch picked = batchMapper.selectNext(domain, inWindow);
         if (picked != null) {
             batchMapper.pauseRunning(domain, picked.getId(), LocalDateTime.now(clock));
         }

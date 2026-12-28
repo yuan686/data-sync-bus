@@ -21,7 +21,7 @@
 <path d="M40,228 H520 Q530,228 530,238 V262 H30 V238 Q30,228 40,228 Z" fill="#0d9488"/>
 <text x="44" y="251" class="th" text-anchor="start">starter 自动完成（生产端）</text>
 <text x="44" y="282.0" class="t" text-anchor="start">beforeCommit：锁版本行，version+1，写 bus_outbox</text>
-<text x="44" y="301.0" class="t" text-anchor="start">afterCommit：唤醒 RelayWorker（分片锁 + SKIP LOCKED）</text>
+<text x="44" y="301.0" class="t" text-anchor="start">afterCommit：唤醒 RelayWorker（分片锁 + 条件更新抢占）</text>
 <text x="44" y="320.1" class="t" text-anchor="start">ID 模式投递前回查完整快照；成功 SENT，失败 RETRY / DEAD</text>
 <line x1="530" y1="146" x2="590" y2="146" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
 <text x="132" y="560" class="ts" text-anchor="middle">topic bus.v1.product</text>

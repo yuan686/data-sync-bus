@@ -37,7 +37,7 @@
 ## 特性
 
 - **事务内 outbox**：业务写业务表，同一事务内登记变更；starter 在同一事务内生成事件 ID、递增聚合版本。PAYLOAD 写入完整快照；ID 模式只登记主键，提交后由 relay 回查完整快照。事务回滚时业务数据与 outbox 一起回滚，不产生消息。
-- **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，`SELECT ... FOR UPDATE SKIP LOCKED` 领取，`aggregateId` 作为 Kafka key，保证同聚合有序。
+- **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，单条查询 + 条件更新抢占 `INFLIGHT`，`aggregateId` 作为 Kafka key，保证同聚合有序。
 - **有界重试与死信**：可重试失败按指数退避 + 抖动重试；不可重试错误或重试超限进入死信表并保留原 `event_id`，支持人工重放。
 - **分块全量回填**：按「租户 → 范围 → 主键」三级游标分页读取当前快照，批量写 outbox 重发，支持定时/手动批次、速率控制、夜间窗口、背压与失败上限。
 - **消费端幂等写入**：默认接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。需要不落库的自定义处理时，开启该域并注册 `ChangeHandler`。
@@ -51,7 +51,7 @@
 | JDK | 21（编译 `--release 21`） |
 | Spring Boot | 3.5.x（父 POM 为 `spring-boot-starter-parent:3.5.16`） |
 | Maven | 3.9+ |
-| 数据库 | MySQL 8（`bus_outbox.payload_json` 使用 `json` 类型、领取依赖 `SKIP LOCKED`、写入依赖 `ON DUPLICATE KEY UPDATE`） |
+| 数据库 | MySQL 8（`bus_outbox.payload_json` 使用 `json` 类型、条件更新抢占领取、写入依赖 `ON DUPLICATE KEY UPDATE`） |
 | Kafka | 生产端依赖 `kafka-clients`；消费端依赖 Kafka 订阅 |
 | Redis | 仅生产端开启 relay/回填/清理时必需（Redisson 分片锁、广播唤醒）；只写 outbox 模式可不连 Redis |
 | 其它 | 消费端使用 JDBC 写镜像表，不需要 Redis 与 MyBatis-Plus |
@@ -84,7 +84,7 @@ data-sync-bus/
 业务事务                                   starter                                      consumer-starter
 ┌────────────────────┐          ┌──────────────────────────────────┐          ┌──────────────────────────────┐
 │ 写业务主表          │          │ 每分片线程：Redisson 分片锁        │          │ 单线程拉取（批）              │
-│ record(snapshot)   │          │ → SELECT … SKIP LOCKED 领取        │          │ 解析信封 → Change.of          │
+│ record(snapshot)   │          │ → 单条查询 + 条件更新抢占领取       │          │ 解析信封 → Change.of          │
 │ 写完整快照 + 版本   │─────────▶│ → key=aggregateId 发送 Kafka       │──MQ────▶│ 按版本条件写镜像表            │
 │ 写 bus_outbox      │  提交后   │ → 成功/可重试/不可重试 分类推进     │          │ 成功后 commitSync 位点        │
 └─────────┬──────────┘  Redisson └──────────────────────────────────┘          └──────────────────────────────┘
@@ -441,7 +441,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 ### 8.1 事务内写入
 
 1. 业务调用 `publish`/`delete`/`record`。
-2. 事务 `beforeCommit`：按主键升序向 `bus_aggregate_version` 占位并 `FOR UPDATE` 锁行（不存在先插入），再统一 `version + 1` 取回新版本。
+2. 事务 `beforeCommit`：按主键升序向 `bus_aggregate_version` 占位（`INSERT ... ON DUPLICATE KEY UPDATE` 持有行写锁，不存在先插入），再统一 `version + 1` 取回新版本。
 3. PAYLOAD 锁版本后再读最终快照（`loadSnapshot` / `loader` / 显式快照）；ID 模式跳过读快照，只保留聚合主键。
 4. 生成雪花 `event_id`（同时是 outbox `id`），计算分片 `shard = Math.floorMod(aggregateId, shardCount)`，写入 `bus_outbox`（`status=0 PENDING`，`schema_version=2` 或 ID 模式 `3`，`trace_id` 取事务线程 MDC 的 `traceId`，`producer` 取配置或 `spring.application.name`）。ID 模式的 outbox `schema_version=3` 只标记待回查；投递到 Kafka 的信封仍是 `schemaVersion=2` 完整快照。
 5. 事务 `afterCommit`：进程内信号 + Redisson 频道广播 `bus:outbox:{domain}` 唤醒本域 relay；广播失败仅告警，兜底靠轮询扫描。事务回滚不通知。
@@ -449,7 +449,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 ### 8.2 relay 投递
 
 - 每个分片一个线程（默认 8 分片），先用 Redisson 分片锁 `bus:relay:{domain}:{shard}` 竞争归属（看门狗自动续期），再领取。
-- 领取条件：`domain=? AND shard=? AND status IN (0,5) AND is_deleted=0 AND next_attempt_at<=NOW(3)`，按 `aggregate_id, aggregate_version, id` 排序，`LIMIT batch-size FOR UPDATE SKIP LOCKED`，并置 `INFLIGHT(4)` + `claim_token` + `lease_until`。
+- 领取条件：`domain=? AND shard=? AND status IN (0,5) AND is_deleted=0 AND next_attempt_at<=NOW(3)`，单条查询按「重试回收 > CHANGE > REPUBLISH」优先级与 `aggregate_id, aggregate_version, id` 排序 `LIMIT batch-size`，再以 `WHERE status IN (0,5) AND claim_token IS NULL AND next_attempt_at<=NOW(3)` 条件更新置 `INFLIGHT(4)` + `claim_token` + `lease_until`；并发竞争导致更新行数不足时整事务回滚重试。
 - ID 模式领取后、发送前，relay 按主键批量调用该域 `DataDomain.loadSnapshot`，把完整快照填进待发送消息。`DELETE` 不回查。回查失败或缺行按可重试失败处理，不会把空 payload 投到 Kafka。
 - 同一聚合只允许更小未完成版本先发，保证同聚合严格按版本顺序；毒消息通过 `next_attempt_at` 隔离，不阻塞队头。
 - 发送：`key=aggregateId`、`value=EnvelopeCodec` 序列化的信封；`flush()` 期间按 `renew-interval-ms` 续租，租约保留失败（`renew-stale-ms`）则本轮不回写。

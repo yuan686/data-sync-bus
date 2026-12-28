@@ -28,4 +28,7 @@ public interface RepublishMapper extends BaseMapper<RepublishBatch> {
 
     int pauseRunning(@Param("domain") String domain, @Param("exceptId") long exceptId,
                      @Param("now") LocalDateTime now);
+
+    /** 按「手动优先、同类按创建先后」挑选下一条可执行批次；窗口外只取不限夜间的批次。 */
+    RepublishBatch selectNext(@Param("domain") String domain, @Param("inWindow") boolean inWindow);
 }

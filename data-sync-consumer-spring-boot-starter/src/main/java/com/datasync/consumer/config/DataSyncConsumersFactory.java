@@ -167,15 +167,17 @@ class DataSyncConsumersFactory {
             }
             MirrorSchemaInitializer.update(jdbc, table, definition.table(), definition.ddl());
         }
+        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
         ChangeWriter<Change<P>> writer = new JdbcChangeWriter<>(jdbc, table, definition.keyColumn(),
-                definition.columns(), new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())));
+                definition.columns(), tx);
         ChangeHandler<P> typed = typedHandler(definition.domain(), handler);
         if (typed != null) {
             ChangeWriter<Change<P>> jdbcWriter = writer;
-            writer = changes -> {
+            // 镜像写入与业务处理器在同一事务内提交，任一步失败整批回滚后由消费重试。
+            writer = changes -> tx.executeWithoutResult(status -> {
                 jdbcWriter.upsertBatch(changes);
                 typed.handle(changes);
-            };
+            });
         }
         return consumer(definition.domain(), definition.deletedFlag(), writer, resolved, (SnapshotLoader<P>) loader);
     }

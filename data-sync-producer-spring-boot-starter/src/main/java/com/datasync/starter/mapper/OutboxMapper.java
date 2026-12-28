@@ -20,7 +20,7 @@ public interface OutboxMapper extends OutboxStore {
 
     @Override
     java.util.List<OutboxEntry> selectClaimable(@Param("domain") String domain, @Param("shard") int shard,
-                                                @Param("limit") int limit, @Param("tier") int tier);
+                                                @Param("limit") int limit);
 
     @Override
     int markInflight(@Param("ids") java.util.Collection<Long> ids, @Param("token") String token,

@@ -9,7 +9,7 @@ import com.datasync.starter.outbox.OutboxStore;
 import com.datasync.starter.outbox.RetryMark;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,7 +32,6 @@ public class RelayStateService {
 
     private static final int TXN_MAX_ATTEMPTS = 3;
     private static final int DEAD_LETTER_CHUNK = BusConstants.CHUNK_SIZE;
-    private static final int CLAIM_MAX_TIER = 3;
 
     private final OutboxStore outboxStore;
     private final DeadLetterMapper deadLetterMapper;
@@ -65,7 +64,7 @@ public class RelayStateService {
                 if (!deadlock(e) || ++attempt >= TXN_MAX_ATTEMPTS) {
                     throw e;
                 }
-                log.warn("总线 状态回写遇到死锁，立即重试 attempt={}", attempt);
+                log.warn("总线 状态回写遇到死锁或领取竞争，立即重试 attempt={}", attempt);
             }
         }
     }
@@ -91,10 +90,7 @@ public class RelayStateService {
     public List<OutboxEntry> claim(String domain, int shard, int limit, long leaseMs) {
         List<OutboxEntry>[] holder = new List[1];
         inTransaction(() -> {
-            List<OutboxEntry> rows = List.of();
-            for (int tier = 1; tier <= CLAIM_MAX_TIER && rows.isEmpty(); tier++) {
-                rows = outboxStore.selectClaimable(domain, shard, limit, tier);
-            }
+            List<OutboxEntry> rows = outboxStore.selectClaimable(domain, shard, limit);
             holder[0] = rows;
             if (rows.isEmpty()) {
                 return;
@@ -102,7 +98,7 @@ public class RelayStateService {
             String token = UUID.randomUUID().toString().replace("-", "");
             int updated = outboxStore.markInflight(rows.stream().map(OutboxEntry::getId).toList(), token, leaseMs);
             if (updated != rows.size()) {
-                throw new IllegalStateException("领取 outbox 行未全部置 INFLIGHT: expected=" + rows.size()
+                throw new CannotAcquireLockException("领取 outbox 行发生并发竞争: expected=" + rows.size()
                         + " updated=" + updated);
             }
             rows.forEach(row -> row.setClaimToken(token));
@@ -154,37 +150,25 @@ public class RelayStateService {
         });
     }
 
-    /** 死信与状态回写同事务：保留原 event_id 与完整 payload，供人工重放。 */
+    /** 死信与状态回写同事务：保留原 event_id 与完整 payload，供人工重放。先锁 outbox 再写死信，与人工重放保持同一加锁顺序。 */
     public void markDead(Collection<DeadLetter> letters, Collection<Long> outboxIds, String token, String error) {
         inTransaction(() -> {
-            insertDeadLetters(letters);
             int updated = outboxStore.markDead(outboxIds, token, error);
             if (updated != outboxIds.size()) {
                 throw new IllegalStateException("markDead 行数不足 expected=" + outboxIds.size()
                         + " updated=" + updated + "，回滚以免死信与 outbox 脱节");
             }
+            insertDeadLetters(letters);
         });
     }
 
-    /** 死信按 500 行一批批量插入；仅当批次内出现重复事件时退回逐条定位冲突，保证幂等语义。 */
+    /** 死信按 500 行一批批量插入；SQL 侧 ON DUPLICATE KEY 幂等忽略重复事件，避免逐条回退循环。 */
     private void insertDeadLetters(Collection<DeadLetter> letters) {
         List<DeadLetter> all = new ArrayList<>(letters);
         for (DeadLetter letter : all) {
             letter.setId(ids.nextId());
         }
-        Batches.forEachChunk(all, DEAD_LETTER_CHUNK, chunk -> {
-            try {
-                deadLetterMapper.batchInsert(chunk);
-            } catch (DuplicateKeyException e) {
-                for (DeadLetter letter : chunk) {
-                    try {
-                        deadLetterMapper.insert(letter);
-                    } catch (DuplicateKeyException duplicate) {
-                        log.warn("总线 死信已存在 eventId={}，继续按 token 标记 DEAD", letter.getEventId());
-                    }
-                }
-            }
-        });
+        Batches.forEachChunk(all, DEAD_LETTER_CHUNK, deadLetterMapper::batchInsert);
     }
 
     /**

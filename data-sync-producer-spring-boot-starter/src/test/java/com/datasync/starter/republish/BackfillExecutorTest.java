@@ -1,7 +1,6 @@
 package com.datasync.starter.republish;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.domain.DataDomain;
@@ -12,14 +11,12 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
 import java.time.LocalTime;
 import java.time.ZoneId;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -57,7 +54,7 @@ class BackfillExecutorTest {
     void runsBatchWithoutNightLimitOutsideWindow() {
         RepublishBatch batch = new RepublishBatch();
         batch.setId(1L);
-        when(mapper.selectOne(any())).thenReturn(batch).thenReturn(null);
+        when(mapper.selectNext("property", false)).thenReturn(batch).thenReturn(null);
         when(pageWriter.writePage(any(), any(), anyInt(), any()))
                 .thenReturn(new BackfillPageWriter.PageResult(0, true));
 
@@ -70,10 +67,7 @@ class BackfillExecutorTest {
     void onlyPicksBatchesWithoutNightLimitOutsideWindow() {
         executorOutsideWindow().tick();
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaQueryWrapper<RepublishBatch>> query = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(mapper, atLeastOnce()).selectOne(query.capture());
-        assertTrue(query.getAllValues().stream().allMatch(q -> q.getSqlSegment().contains("night_only")));
+        verify(mapper, atLeastOnce()).selectNext("property", false);
         verify(pageWriter, never()).writePage(any(), any(), anyInt(), any());
     }
 

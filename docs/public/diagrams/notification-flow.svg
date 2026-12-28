@@ -46,7 +46,7 @@
 <path d="M50,424 H330 Q340,424 340,434 V458 H40 V434 Q40,424 50,424 Z" fill="#0d9488"/>
 <text x="54" y="447" class="th" text-anchor="start">① 领取（NotificationIntentStore）</text>
 <text x="54" y="478.0" class="t" text-anchor="start">先 recoverExpired 回收过期租约</text>
-<text x="54" y="497.0" class="t" text-anchor="start">LIMIT 1 ... FOR UPDATE SKIP LOCKED</text>
+<text x="54" y="497.0" class="t" text-anchor="start">LIMIT 1 + 条件更新抢占</text>
 <text x="54" y="516.1" class="t" text-anchor="start">同 orderingKey 前序未完成时阻塞</text>
 <text x="54" y="535.1" class="t" text-anchor="start">置 SENDING + claim_token + lease</text>
 <line x1="340" y1="484" x2="380" y2="484" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>

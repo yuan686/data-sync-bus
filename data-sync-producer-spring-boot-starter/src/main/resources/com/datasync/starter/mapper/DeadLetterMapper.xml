@@ -23,6 +23,7 @@
              #{letter.schemaVersion}, #{letter.traceId}, #{letter.shard}, #{letter.attempts},
              #{letter.failReason}, 0)
         </foreach>
+        ON DUPLICATE KEY UPDATE id = id
     </insert>
 
     <select id="listPending" resultType="com.datasync.starter.entity.DeadLetter">

@@ -102,7 +102,7 @@ data-sync-bus/
 | JDK | 21 |
 | Spring Boot | 3.5.x（父 POM `spring-boot-starter-parent:3.5.16`） |
 | Maven | 3.9+ |
-| 数据库 | MySQL 8（JSON 列、`SKIP LOCKED`、`ON DUPLICATE KEY UPDATE`、`NOW(3)`） |
+| 数据库 | MySQL 8（JSON 列、`ON DUPLICATE KEY UPDATE`、`NOW(3)`） |
 | Kafka | 生产端使用 `kafka-clients` Producer；消费端使用 `kafka-clients` Consumer。只要 broker 与安全协议兼容即可 |
 | Redis | 仅生产端在 `bus.enabled=true`（relay / 回填 / 清理 / 监控）时需要 Redisson；只写 outbox 模式可不连 Redis |
 | 其它 | 消费端写镜像表只需要 JDBC 与数据源，不需要 Redis 与 MyBatis-Plus；可靠通知只需要 Kafka 与一个业务 `DataSource` |

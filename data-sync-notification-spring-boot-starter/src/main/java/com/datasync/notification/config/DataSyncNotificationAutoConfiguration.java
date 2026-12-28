@@ -46,6 +46,7 @@ public class DataSyncNotificationAutoConfiguration {
     private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
     private static final int MIN_POLL_INTERVAL_MS = 10;
     private static final int MIN_LEASE_MS = 1;
+    private static final long MAX_DURATION_MS = 86_400_000L;
 
     /**
      * 创建通知运行时并装配通知消费与发送执行器
@@ -114,10 +115,16 @@ public class DataSyncNotificationAutoConfiguration {
         if (dispatch.getLease() == null || dispatch.getLease().toMillis() < MIN_LEASE_MS) {
             throw new IllegalStateException(prefix + ".dispatch.lease 不得小于 " + MIN_LEASE_MS + " 毫秒");
         }
+        if (dispatch.getLease().toMillis() > MAX_DURATION_MS) {
+            throw new IllegalStateException(prefix + ".dispatch.lease 不得超过 1 天");
+        }
         if (dispatch.getRetryBaseDelay() == null || dispatch.getRetryBaseDelay().isNegative()
                 || dispatch.getRetryMaxDelay() == null
                 || dispatch.getRetryMaxDelay().compareTo(dispatch.getRetryBaseDelay()) < 0) {
             throw new IllegalStateException(prefix + ".dispatch 的退避配置不合法");
+        }
+        if (dispatch.getRetryMaxDelay().toMillis() > MAX_DURATION_MS) {
+            throw new IllegalStateException(prefix + ".dispatch.retry-max-delay 不得超过 1 天");
         }
     }
 }

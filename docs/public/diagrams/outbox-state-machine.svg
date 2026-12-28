@@ -33,7 +33,7 @@
 <rect x="800" y="190" width="150" height="54" rx="27.0" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
 <text x="875.0" y="222.0" class="tb" text-anchor="middle">3 DEAD</text>
 <line x1="200" y1="137" x2="285" y2="137" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="125" y="242" class="ts" text-anchor="middle">领取（SKIP LOCKED）</text>
+<text x="125" y="242" class="ts" text-anchor="middle">领取（条件更新抢占）</text>
 <line x1="440" y1="125" x2="555" y2="88" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar)"/>
 <text x="92" y="498" class="ts" text-anchor="middle">成功 SENT</text>
 <line x1="440" y1="150" x2="555" y2="205" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>

@@ -23,6 +23,8 @@ import java.util.function.Supplier;
  */
 public class Change<P> {
 
+    private static final int MAX_EVENT_ID_LENGTH = 128;
+
     private final String eventId;
     private final Long id;
     private final Long tenantId;
@@ -74,6 +76,9 @@ public class Change<P> {
     public static <P> Change<P> of(MessageEnvelope<P> message, Supplier<P> emptyPayload,
                                    Function<P, Integer> deletedFlag) {
         Validations.notNull(message.getEventId(), "消息字段 eventId 不能为空，请检查消息内容");
+        if (message.getEventId().isBlank() || message.getEventId().length() > MAX_EVENT_ID_LENGTH) {
+            throw new IllegalArgumentException("消息字段 eventId 不能为空白且长度不能超过 " + MAX_EVENT_ID_LENGTH);
+        }
         Validations.notNull(message.getAggregateId(), "消息字段 aggregateId 不能为空，请检查消息内容");
         Validations.notNull(message.getTenantId(), "消息字段 tenantId 不能为空，请检查消息内容");
         Validations.notNull(message.getOp(), "消息字段 op 不能为空，请检查消息内容");

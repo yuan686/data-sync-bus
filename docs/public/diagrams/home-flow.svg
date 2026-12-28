@@ -23,7 +23,7 @@
 <rect x="380" y="82" width="340" height="180" rx="10" fill="#f0fdfa" stroke="#cbd5e1" stroke-width="1.3"/>
 <path d="M390,82 H710 Q720,82 720,92 V116 H380 V92 Q380,82 390,82 Z" fill="#0d9488"/>
 <text x="394" y="105" class="th" text-anchor="start">生产端 Starter</text>
-<text x="394" y="136.0" class="t" text-anchor="start">RelayWorker：分片锁 + SKIP LOCKED</text>
+<text x="394" y="136.0" class="t" text-anchor="start">RelayWorker：分片锁 + 条件更新抢占</text>
 <text x="394" y="158.4" class="t" text-anchor="start">按聚合版本有序投递 Kafka</text>
 <text x="394" y="180.8" class="t" text-anchor="start">成功 / 退避重试 / 死信分类推进</text>
 <text x="394" y="203.2" class="t" text-anchor="start">全量回填与逻辑清理</text>

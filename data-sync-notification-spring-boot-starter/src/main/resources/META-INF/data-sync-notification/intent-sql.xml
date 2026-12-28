@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 可靠通知意图表 SQL。%1$s 为幂等渠道占位符片段（1 = 0 或 channel IN (?, ...)），%2$d 为回收条数上限。 -->
+<notification-intent>
+    <sql id="recoverExpired">
+        UPDATE bus_notification_intent
+        SET status = CASE WHEN %1$s AND attempts &lt; ? THEN ? ELSE ? END,
+            next_attempt_time = CASE WHEN %1$s AND attempts &lt; ? THEN NOW(3)
+                ELSE next_attempt_time END,
+            claim_token = NULL,
+            lease_until = NULL,
+            result_message = CASE
+                WHEN %1$s AND attempts &lt; ? THEN ?
+                WHEN %1$s THEN ?
+                ELSE ? END,
+            updated_time = NOW(3)
+        WHERE status = ? AND lease_until &lt; NOW(3) AND is_deleted = 0
+        ORDER BY id
+        LIMIT %2$d
+    </sql>
+
+    <sql id="expireExhausted">
+        UPDATE bus_notification_intent
+        SET status = CASE WHEN %1$s THEN ? ELSE ? END,
+            result_message = CASE WHEN %1$s THEN ? ELSE ? END,
+            updated_time = NOW(3)
+        WHERE status = ? AND attempts &gt;= ? AND is_deleted = 0
+    </sql>
+
+    <sql id="claim">
+        SELECT i.id, i.intent_id, i.channel, i.ordering_key, i.payload_json, i.attempts
+        FROM bus_notification_intent i
+        LEFT JOIN bus_notification_intent p
+          ON p.subscriber = i.subscriber
+         AND p.channel = i.channel
+         AND p.ordering_key = i.ordering_key
+         AND p.id &lt; i.id
+         AND p.status NOT IN (?, ?, ?)
+         AND p.is_deleted = 0
+        WHERE i.status IN (?, ?)
+          AND i.next_attempt_time &lt;= NOW(3)
+          AND i.attempts &lt; ?
+          AND i.is_deleted = 0
+          AND p.id IS NULL
+        ORDER BY i.next_attempt_time, i.id
+        LIMIT 1
+    </sql>
+
+    <sql id="markInflight">
+        UPDATE bus_notification_intent
+        SET status = ?, attempts = ?, claim_token = ?, updated_time = NOW(3),
+            lease_until = DATE_ADD(NOW(3), INTERVAL ? MICROSECOND)
+        WHERE id = ? AND status IN (?, ?) AND attempts = ? AND is_deleted = 0
+    </sql>
+
+    <sql id="delivered">
+        UPDATE bus_notification_intent
+        SET status = ?, receipt = ?, result_message = NULL, sent_time = NOW(3),
+            claim_token = NULL, lease_until = NULL, updated_time = NOW(3)
+        WHERE id = ? AND status = ? AND claim_token = ? AND is_deleted = 0
+    </sql>
+
+    <sql id="retryLater">
+        UPDATE bus_notification_intent
+        SET status = ?, next_attempt_time = DATE_ADD(NOW(3), INTERVAL ? MICROSECOND),
+            claim_token = NULL, lease_until = NULL, result_message = ?, updated_time = NOW(3)
+        WHERE id = ? AND status = ? AND claim_token = ? AND is_deleted = 0
+    </sql>
+
+    <sql id="failed">
+        UPDATE bus_notification_intent
+        SET status = ?, result_message = ?, claim_token = NULL, lease_until = NULL,
+            updated_time = NOW(3)
+        WHERE id = ? AND status = ? AND claim_token = ? AND is_deleted = 0
+    </sql>
+
+    <sql id="unknown">
+        UPDATE bus_notification_intent
+        SET status = ?, result_message = ?, claim_token = NULL, lease_until = NULL,
+            updated_time = NOW(3)
+        WHERE id = ? AND status = ? AND claim_token = ? AND is_deleted = 0
+    </sql>
+
+    <sql id="resolve">
+        UPDATE bus_notification_intent
+        SET status = ?, updated_time = NOW(3)
+        WHERE intent_id = ? AND status IN (?, ?) AND is_deleted = 0
+    </sql>
+
+    <sql id="cancel">
+        UPDATE bus_notification_intent
+        SET status = ?, updated_time = NOW(3)
+        WHERE intent_id = ? AND status IN (?, ?, ?) AND is_deleted = 0
+    </sql>
+
+    <sql id="status">
+        SELECT status FROM bus_notification_intent WHERE intent_id = ? AND is_deleted = 0
+    </sql>
+</notification-intent>

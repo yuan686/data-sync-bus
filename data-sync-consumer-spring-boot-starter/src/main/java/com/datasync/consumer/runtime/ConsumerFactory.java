@@ -133,7 +133,8 @@ public final class ConsumerFactory {
         RetryPolicy retry = new RetryPolicy(properties.getMaxAttempts(), properties.getRetryBackoffMax());
         long retryWaitMs = 0;
         for (int failed = 1; failed < properties.getMaxAttempts(); failed++) {
-            retryWaitMs += retry.backoffMs(failed);
+            long wait = retry.backoffMs(failed);
+            retryWaitMs = retryWaitMs > Long.MAX_VALUE - wait ? Long.MAX_VALUE : retryWaitMs + wait;
         }
         if (retryWaitMs >= maxPollIntervalMs) {
             throw new IllegalStateException(prefix + " 的最坏重试等待 " + retryWaitMs

@@ -20,7 +20,7 @@
         </foreach>
     </insert>
 
-    <!-- 同聚合队头：LEFT JOIN 反连接，禁止嵌套子查询。tier 1 重试/回收，2 CHANGE，3 REPUBLISH。 -->
+    <!-- 同聚合队头：LEFT JOIN 反连接，禁止嵌套子查询。单条查询按三级优先级一次取出：重试/回收 > CHANGE > REPUBLISH。 -->
     <select id="selectClaimable" resultType="com.datasync.starter.entity.OutboxEntry">
         SELECT <include refid="claimColumns"/>
         FROM bus_outbox o
@@ -35,23 +35,23 @@
           AND o.is_deleted = 0
           AND o.next_attempt_at &lt;= NOW(3)
           AND earlier.id IS NULL
-          AND (
-            <choose>
-                <when test="tier == 1">(o.status = 5 OR (o.status = 0 AND o.attempts &gt; 0))</when>
-                <when test="tier == 2">(o.status = 0 AND o.attempts = 0 AND o.source = 'CHANGE')</when>
-                <otherwise>(o.status = 0 AND o.attempts = 0 AND o.source = 'REPUBLISH')</otherwise>
-            </choose>
-          )
-        ORDER BY o.aggregate_id, o.aggregate_version, o.id
+          AND (o.status = 5 OR (o.status = 0 AND (o.attempts &gt; 0 OR o.source IN ('CHANGE', 'REPUBLISH'))))
+        ORDER BY
+          CASE
+            WHEN o.status = 5 OR (o.status = 0 AND o.attempts &gt; 0) THEN 1
+            WHEN o.source = 'CHANGE' THEN 2
+            ELSE 3
+          END,
+          o.aggregate_id, o.aggregate_version, o.id
         LIMIT #{limit}
-        FOR UPDATE OF o SKIP LOCKED
     </select>
 
     <update id="markInflight">
         UPDATE bus_outbox
         SET status = 4, claim_token = #{token},
             lease_until = DATE_ADD(NOW(3), INTERVAL #{leaseMs} * 1000 MICROSECOND)
-        WHERE status IN (0, 5) AND claim_token IS NULL AND id IN
+        WHERE status IN (0, 5) AND claim_token IS NULL AND is_deleted = 0
+          AND next_attempt_at &lt;= NOW(3) AND id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </update>
 

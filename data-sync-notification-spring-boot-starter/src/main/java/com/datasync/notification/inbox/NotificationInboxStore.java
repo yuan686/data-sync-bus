@@ -1,6 +1,7 @@
 package com.datasync.notification.inbox;
 
 import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.support.XmlSql;
 import com.datasync.notification.delivery.NotificationIntentStatus;
 import com.datasync.notification.handler.NotificationAction;
 
@@ -12,11 +13,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 收件箱和通知意图的持久化。所有写入都加入调用方开启的本地事务。
+ * 收件箱和通知意图的持久化。SQL 集中在 {@code inbox-sql.xml}；所有写入都加入调用方开启的本地事务。
  */
 public final class NotificationInboxStore {
+
+    private static final Map<String, String> SQL =
+            XmlSql.load("META-INF/data-sync-notification/inbox-sql.xml");
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -39,8 +44,7 @@ public final class NotificationInboxStore {
      */
     public boolean claim(String subscriber, String domain, String eventId) {
         try {
-            jdbc.update("INSERT INTO bus_notification_inbox (subscriber, domain, event_id) VALUES (?, ?, ?)",
-                    subscriber, domain, eventId);
+            jdbc.update(SQL.get("claim"), subscriber, domain, eventId);
             return true;
         } catch (DuplicateKeyException duplicate) {
             return false;
@@ -59,12 +63,7 @@ public final class NotificationInboxStore {
                     action.orderingKey(), EnvelopeCodec.writePayload(action.payload()),
                     NotificationIntentStatus.PENDING.name()});
         }
-        jdbc.batchUpdate("""
-                        INSERT INTO bus_notification_intent
-                            (intent_id, subscriber, domain, event_id, action_key, channel,
-                             ordering_key, payload_json, status)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, args);
+        jdbc.batchUpdate(SQL.get("enqueue"), args);
     }
 
     /**

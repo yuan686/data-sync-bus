@@ -20,7 +20,7 @@ import java.util.function.IntFunction;
 
 /**
  * 有界轮询 relay：每个分片一个工作线程，用 Redisson 分片锁竞争归属，
- * 领取按 SKIP LOCKED + 聚合版本顺序，发送结果分类推进状态，毒消息进死信不阻塞队列头。
+ * 领取按聚合队头与领取优先级排序，条件更新抢占 INFLIGHT，发送结果分类推进状态，毒消息进死信不阻塞队列头。
  * 分片锁靠 Redisson 看门狗；行租约靠 leaseMs + 续租 + renewStaleMs。
  *
  * <p>内部实现，不属于接入方稳定 API。</p>

@@ -1,94 +1,83 @@
 package com.datasync.notification.delivery;
 
-import com.datasync.common.support.Batches;
 import com.datasync.common.support.BusConstants;
 import com.datasync.common.support.SqlTexts;
 import com.datasync.common.support.Texts;
+import com.datasync.common.support.XmlSql;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * 通知意图的状态机与领取。时间比较全部使用数据库时钟；投递和完成都校验租约 token。
+ * 通知意图的状态机与领取。SQL 集中在 {@code intent-sql.xml}；时间比较全部使用数据库时钟；
+ * 投递和完成都校验租约 token。
  */
 public final class NotificationIntentStore {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationIntentStore.class);
+    private static final Map<String, String> SQL =
+            XmlSql.load("META-INF/data-sync-notification/intent-sql.xml");
     private static final int MESSAGE_LIMIT = BusConstants.MAX_ERROR_LENGTH;
     private static final int RECEIPT_LIMIT = 255;
-    private static final int IN_CHUNK = BusConstants.CHUNK_SIZE;
     private static final int RECOVER_LIMIT = 100;
-    private static final long NANOS_PER_MICROSECOND = 1_000L;
+    private static final int DEADLOCK_MAX_ATTEMPTS = 3;
     private static final long MICROS_PER_MILLI = 1_000L;
+    /** 单次租约/延迟上限（1 天），避免 DATE_ADD 与微秒换算溢出。 */
+    static final long MAX_DURATION_MS = 86_400_000L;
 
     private static final RowMapper<Claim> CLAIM_MAPPER = (rs, row) -> new Claim(rs.getLong("id"),
             rs.getString("intent_id"), rs.getString("channel"), rs.getString("ordering_key"),
             rs.getString("payload_json"), rs.getInt("attempts"), null);
 
     private final JdbcTemplate jdbc;
-    private final TransactionTemplate transaction;
 
     public NotificationIntentStore(DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
-        this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     }
 
     /**
      * 回收发送中崩溃或失租的任务。渠道有幂等重试承诺才重新排队，否则只能标记结果不明。
+     * 分类条件直接写入单条 UPDATE 的 CASE，避免先查询再按 id 分批循环更新。
      */
     public void recoverExpired(Set<String> idempotentChannels, int maxAttempts) {
-        transaction.executeWithoutResult(status -> {
-            List<Claim> expired = jdbc.query("""
-                    SELECT id, intent_id, channel, ordering_key, payload_json, attempts
-                    FROM bus_notification_intent
-                    WHERE status = ? AND lease_until < NOW(3)
-                    ORDER BY id LIMIT %d FOR UPDATE SKIP LOCKED
-                    """.formatted(RECOVER_LIMIT), CLAIM_MAPPER, NotificationIntentStatus.SENDING.name());
-            List<Long> retryIds = new ArrayList<>();
-            List<Long> exhaustedIds = new ArrayList<>();
-            List<Long> unknownIds = new ArrayList<>();
-            for (Claim row : expired) {
-                if (idempotentChannels.contains(row.channel()) && row.attempts() < maxAttempts) {
-                    retryIds.add(row.id());
-                } else if (idempotentChannels.contains(row.channel())) {
-                    exhaustedIds.add(row.id());
-                } else {
-                    unknownIds.add(row.id());
-                }
-            }
-            markExpired(retryIds, NotificationIntentStatus.RETRY_WAIT, "发送租约过期，渠道支持幂等重发，重新排队");
-            markExpired(exhaustedIds, NotificationIntentStatus.UNKNOWN, "发送租约过期，重试预算已耗尽且无法确认最后一次是否已受理");
-            markExpired(unknownIds, NotificationIntentStatus.UNKNOWN, "发送租约过期，无法确认渠道是否已受理");
-        });
+        String idempotent = idempotentClause(idempotentChannels);
+        List<Object> args = new ArrayList<>();
+        appendChannels(args, idempotentChannels);
+        args.add(maxAttempts);
+        args.add(NotificationIntentStatus.RETRY_WAIT.name());
+        args.add(NotificationIntentStatus.UNKNOWN.name());
+        appendChannels(args, idempotentChannels);
+        args.add(maxAttempts);
+        appendChannels(args, idempotentChannels);
+        args.add(maxAttempts);
+        args.add("发送租约过期，渠道支持幂等重发，重新排队");
+        appendChannels(args, idempotentChannels);
+        args.add("发送租约过期，重试预算已耗尽且无法确认最后一次是否已受理");
+        args.add("发送租约过期，无法确认渠道是否已受理");
+        args.add(NotificationIntentStatus.SENDING.name());
+        updateWithRetry(String.format(SQL.get("recoverExpired"), idempotent, RECOVER_LIMIT), args.toArray());
     }
 
-    /** 按状态分组批量回收过期租约，IN 参数分批且全部使用占位符绑定。 */
-    private void markExpired(List<Long> ids, NotificationIntentStatus status, String reason) {
-        Batches.forEachChunk(ids, IN_CHUNK, chunk -> {
-            String marks = SqlTexts.placeholders(chunk.size());
-            List<Object> args = new ArrayList<>(chunk.size() + 5);
-            args.add(status.name());
-            args.add(status.name());
-            args.add(NotificationIntentStatus.RETRY_WAIT.name());
-            args.add(reason);
-            args.add(NotificationIntentStatus.SENDING.name());
-            args.addAll(chunk);
-            jdbc.update("""
-                    UPDATE bus_notification_intent
-                    SET status = ?, next_attempt_time = CASE WHEN ? = ? THEN NOW(3)
-                        ELSE next_attempt_time END, claim_token = NULL, lease_until = NULL,
-                        result_message = ?, updated_time = NOW(3)
-                    WHERE status = ? AND lease_until < NOW(3) AND id IN (%s)
-                    """.formatted(marks), args.toArray());
-        });
+    private static String idempotentClause(Set<String> idempotentChannels) {
+        return idempotentChannels.isEmpty()
+                ? "1 = 0" : "channel IN (" + SqlTexts.placeholders(idempotentChannels.size()) + ")";
+    }
+
+    private static void appendChannels(List<Object> args, Set<String> idempotentChannels) {
+        if (!idempotentChannels.isEmpty()) {
+            args.addAll(idempotentChannels);
+        }
     }
 
     /**
@@ -96,27 +85,17 @@ public final class NotificationIntentStore {
      * 幂等渠道可能上一轮结果不明，按 UNKNOWN 保守处理；其余确认可重试的失败标为 FAILED。
      */
     public void expireExhausted(Set<String> idempotentChannels, int maxAttempts) {
-        if (!idempotentChannels.isEmpty()) {
-            String marks = SqlTexts.placeholders(idempotentChannels.size());
-            List<Object> args = new ArrayList<>();
-            args.add(NotificationIntentStatus.UNKNOWN.name());
-            args.add("当前 max-attempts=" + maxAttempts + "，不再自动发送；最后一次渠道结果按未知保留");
-            args.add(NotificationIntentStatus.RETRY_WAIT.name());
-            args.add(maxAttempts);
-            args.addAll(idempotentChannels);
-            jdbc.update("""
-                    UPDATE bus_notification_intent
-                    SET status = ?, result_message = ?, updated_time = NOW(3)
-                    WHERE status = ? AND attempts >= ? AND channel IN (%s)
-                    """.formatted(marks), args.toArray());
-        }
-        jdbc.update("""
-                UPDATE bus_notification_intent
-                SET status = ?, result_message = ?, updated_time = NOW(3)
-                WHERE status = ? AND attempts >= ?
-                """, NotificationIntentStatus.FAILED.name(),
-                "当前 max-attempts=" + maxAttempts + "，重试预算已耗尽，不再自动发送",
-                NotificationIntentStatus.RETRY_WAIT.name(), maxAttempts);
+        String idempotent = idempotentClause(idempotentChannels);
+        List<Object> args = new ArrayList<>();
+        appendChannels(args, idempotentChannels);
+        args.add(NotificationIntentStatus.UNKNOWN.name());
+        args.add(NotificationIntentStatus.FAILED.name());
+        appendChannels(args, idempotentChannels);
+        args.add("当前 max-attempts=" + maxAttempts + "，不再自动发送；最后一次渠道结果按未知保留");
+        args.add("当前 max-attempts=" + maxAttempts + "，重试预算已耗尽，不再自动发送");
+        args.add(NotificationIntentStatus.RETRY_WAIT.name());
+        args.add(maxAttempts);
+        updateWithRetry(String.format(SQL.get("expireExhausted"), idempotent), args.toArray());
     }
 
     /**
@@ -124,45 +103,26 @@ public final class NotificationIntentStore {
      * 前序失败或不明会阻挡后续，直到人工取消或确认。
      */
     public Claim claim(int maxAttempts, Duration lease) {
-        return transaction.execute(status -> {
-            // 同排序键前序未完成动作用自连接反连接过滤，避免 WHERE 中嵌套子查询；
-            // 领取由 idx_bus_notification_claim 与 idx_bus_notification_order 限定在到期且有界的前若干行，LIMIT 1 封顶。
-            List<Claim> rows = jdbc.query("""
-                    SELECT i.id, i.intent_id, i.channel, i.ordering_key, i.payload_json, i.attempts
-                    FROM bus_notification_intent i
-                    LEFT JOIN bus_notification_intent p
-                      ON p.subscriber = i.subscriber
-                     AND p.channel = i.channel
-                     AND p.ordering_key = i.ordering_key
-                     AND p.id < i.id
-                     AND p.status NOT IN (?, ?, ?)
-                    WHERE i.status IN (?, ?)
-                      AND i.next_attempt_time <= NOW(3)
-                      AND i.attempts < ?
-                      AND p.id IS NULL
-                    ORDER BY i.next_attempt_time, i.id
-                    LIMIT 1 FOR UPDATE OF i SKIP LOCKED
-                    """, CLAIM_MAPPER,
-                    NotificationIntentStatus.SENT.name(), NotificationIntentStatus.CANCELLED.name(),
-                    NotificationIntentStatus.RESOLVED.name(), NotificationIntentStatus.PENDING.name(),
-                    NotificationIntentStatus.RETRY_WAIT.name(), maxAttempts);
-            if (rows.isEmpty()) {
-                return null;
-            }
-            Claim current = rows.get(0);
-            String token = UUID.randomUUID().toString();
-            int attempts = current.attempts() + 1;
-            jdbc.update("""
-                    UPDATE bus_notification_intent
-                    SET status = ?, attempts = ?, claim_token = ?, updated_time = NOW(3),
-                        lease_until = DATE_ADD(NOW(3), INTERVAL ? MICROSECOND)
-                    WHERE id = ? AND status IN (?, ?)
-                    """, NotificationIntentStatus.SENDING.name(), attempts, token,
-                    lease.toNanos() / NANOS_PER_MICROSECOND, current.id(),
-                    NotificationIntentStatus.PENDING.name(), NotificationIntentStatus.RETRY_WAIT.name());
-            return new Claim(current.id(), current.intentId(), current.channel(), current.orderingKey(),
-                    current.payloadJson(), attempts, token);
-        });
+        List<Claim> rows = jdbc.query(SQL.get("claim"), CLAIM_MAPPER,
+                NotificationIntentStatus.SENT.name(), NotificationIntentStatus.CANCELLED.name(),
+                NotificationIntentStatus.RESOLVED.name(), NotificationIntentStatus.PENDING.name(),
+                NotificationIntentStatus.RETRY_WAIT.name(), maxAttempts);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Claim current = rows.get(0);
+        String token = UUID.randomUUID().toString();
+        int attempts = current.attempts() + 1;
+        int updated = updateWithRetry(SQL.get("markInflight"),
+                NotificationIntentStatus.SENDING.name(), attempts, token,
+                delayMicros(lease.toMillis()), current.id(),
+                NotificationIntentStatus.PENDING.name(), NotificationIntentStatus.RETRY_WAIT.name(),
+                current.attempts());
+        if (updated != 1) {
+            return null;
+        }
+        return new Claim(current.id(), current.intentId(), current.channel(), current.orderingKey(),
+                current.payloadJson(), attempts, token);
     }
 
     /**
@@ -172,13 +132,9 @@ public final class NotificationIntentStore {
      * @return 状态更新是否命中一行
      */
     public boolean delivered(Claim claim, String receipt) {
-        return update("""
-                UPDATE bus_notification_intent
-                SET status = ?, receipt = ?, result_message = NULL, sent_time = NOW(3),
-                    claim_token = NULL, lease_until = NULL, updated_time = NOW(3)
-                WHERE id = ? AND status = ? AND claim_token = ?
-                """, NotificationIntentStatus.SENT.name(), Texts.truncate(receipt, RECEIPT_LIMIT),
-                claim.id(), NotificationIntentStatus.SENDING.name(), claim.token());
+        return update(SQL.get("delivered"), NotificationIntentStatus.SENT.name(),
+                Texts.truncate(receipt, RECEIPT_LIMIT), claim.id(),
+                NotificationIntentStatus.SENDING.name(), claim.token());
     }
 
     /**
@@ -189,14 +145,9 @@ public final class NotificationIntentStore {
      * @return 状态更新是否命中一行
      */
     public boolean retryLater(Claim claim, long delayMs, String reason) {
-        return update("""
-                UPDATE bus_notification_intent
-                SET status = ?, next_attempt_time = DATE_ADD(NOW(3), INTERVAL ? MICROSECOND),
-                    claim_token = NULL, lease_until = NULL, result_message = ?, updated_time = NOW(3)
-                WHERE id = ? AND status = ? AND claim_token = ?
-                """, NotificationIntentStatus.RETRY_WAIT.name(), Math.max(0, delayMs) * MICROS_PER_MILLI,
-                Texts.truncate(reason, MESSAGE_LIMIT), claim.id(), NotificationIntentStatus.SENDING.name(),
-                claim.token());
+        return update(SQL.get("retryLater"), NotificationIntentStatus.RETRY_WAIT.name(),
+                delayMicros(delayMs), Texts.truncate(reason, MESSAGE_LIMIT), claim.id(),
+                NotificationIntentStatus.SENDING.name(), claim.token());
     }
 
     /**
@@ -206,13 +157,9 @@ public final class NotificationIntentStore {
      * @return 状态更新是否命中一行
      */
     public boolean failed(Claim claim, String reason) {
-        return update("""
-                UPDATE bus_notification_intent
-                SET status = ?, result_message = ?, claim_token = NULL, lease_until = NULL,
-                    updated_time = NOW(3)
-                WHERE id = ? AND status = ? AND claim_token = ?
-                """, NotificationIntentStatus.FAILED.name(), Texts.truncate(reason, MESSAGE_LIMIT),
-                claim.id(), NotificationIntentStatus.SENDING.name(), claim.token());
+        return update(SQL.get("failed"), NotificationIntentStatus.FAILED.name(),
+                Texts.truncate(reason, MESSAGE_LIMIT), claim.id(),
+                NotificationIntentStatus.SENDING.name(), claim.token());
     }
 
     /**
@@ -222,24 +169,16 @@ public final class NotificationIntentStore {
      * @return 状态更新是否命中一行
      */
     public boolean unknown(Claim claim, String reason) {
-        return update("""
-                UPDATE bus_notification_intent
-                SET status = ?, result_message = ?, claim_token = NULL, lease_until = NULL,
-                    updated_time = NOW(3)
-                WHERE id = ? AND status = ? AND claim_token = ?
-                """, NotificationIntentStatus.UNKNOWN.name(), Texts.truncate(reason, MESSAGE_LIMIT),
-                claim.id(), NotificationIntentStatus.SENDING.name(), claim.token());
+        return update(SQL.get("unknown"), NotificationIntentStatus.UNKNOWN.name(),
+                Texts.truncate(reason, MESSAGE_LIMIT), claim.id(),
+                NotificationIntentStatus.SENDING.name(), claim.token());
     }
 
     /**
      * 人工确认失败或结果不明的通知不再发送，并释放同一排序键的后续动作。
      */
     public boolean resolve(String intentId) {
-        return update("""
-                UPDATE bus_notification_intent
-                SET status = ?, updated_time = NOW(3)
-                WHERE intent_id = ? AND status IN (?, ?)
-                """, NotificationIntentStatus.RESOLVED.name(), intentId,
+        return update(SQL.get("resolve"), NotificationIntentStatus.RESOLVED.name(), intentId,
                 NotificationIntentStatus.FAILED.name(), NotificationIntentStatus.UNKNOWN.name());
     }
 
@@ -247,11 +186,7 @@ public final class NotificationIntentStore {
      * 取消尚未在发送中的动作。取消不会发送消息。
      */
     public boolean cancel(String intentId) {
-        return update("""
-                UPDATE bus_notification_intent
-                SET status = ?, updated_time = NOW(3)
-                WHERE intent_id = ? AND status IN (?, ?, ?)
-                """, NotificationIntentStatus.CANCELLED.name(), intentId,
+        return update(SQL.get("cancel"), NotificationIntentStatus.CANCELLED.name(), intentId,
                 NotificationIntentStatus.PENDING.name(), NotificationIntentStatus.RETRY_WAIT.name(),
                 NotificationIntentStatus.FAILED.name());
     }
@@ -261,13 +196,32 @@ public final class NotificationIntentStore {
      * @param intentId 通知意图业务主键
      */
     public String status(String intentId) {
-        List<String> values = jdbc.queryForList(
-                "SELECT status FROM bus_notification_intent WHERE intent_id = ?", String.class, intentId);
+        List<String> values = jdbc.queryForList(SQL.get("status"), String.class, intentId);
         return values.isEmpty() ? null : values.get(0);
     }
 
+    /** 毫秒转微秒并夹在 [0, 1 天] 内，避免超大值导致 DATE_ADD 或乘法溢出。 */
+    private static long delayMicros(long delayMs) {
+        long bounded = Math.max(0L, Math.min(delayMs, MAX_DURATION_MS));
+        return bounded * MICROS_PER_MILLI;
+    }
+
     private boolean update(String sql, Object... args) {
-        return jdbc.update(sql, args) == 1;
+        return updateWithRetry(sql, args) == 1;
+    }
+
+    /** 单条状态更新在并发回收/领取时可能被 InnoDB 选为死锁牺牲者；语句级原子回滚后做有界立即重试。 */
+    private int updateWithRetry(String sql, Object... args) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return jdbc.update(sql, args);
+            } catch (PessimisticLockingFailureException e) {
+                if (attempt >= DEADLOCK_MAX_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("通知意图状态更新遇到锁冲突，立即重试 attempt={}", attempt);
+            }
+        }
     }
 
     /**

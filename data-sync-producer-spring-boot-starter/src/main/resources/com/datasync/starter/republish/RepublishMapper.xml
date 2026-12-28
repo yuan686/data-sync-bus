@@ -2,6 +2,48 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.datasync.starter.republish.RepublishMapper">
 
+    <resultMap id="batchMap" type="com.datasync.starter.entity.RepublishBatch">
+        <id property="id" column="id"/>
+        <result property="domain" column="domain"/>
+        <result property="triggerType" column="trigger_type"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="scopeIds" column="scope_json"/>
+        <result property="snapshotId" column="snapshot_id"/>
+        <result property="nightOnly" column="night_only"/>
+        <result property="status" column="status"/>
+        <result property="watermarkStart" column="watermark_start"/>
+        <result property="cursorTenantId" column="cursor_tenant_id"/>
+        <result property="cursorScopeId" column="cursor_scope_id"/>
+        <result property="cursorAggregateId" column="cursor_aggregate_id"/>
+        <result property="totalCount" column="total_count"/>
+        <result property="writtenCount" column="written_count"/>
+        <result property="failCount" column="fail_count"/>
+        <result property="lastError" column="last_error"/>
+        <result property="startedTime" column="started_time"/>
+        <result property="finishedTime" column="finished_time"/>
+        <result property="isDeleted" column="is_deleted"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <!-- 手动批次优先，同类按创建先后；窗口外只取不限夜间的批次。 -->
+    <select id="selectNext" resultMap="batchMap">
+        SELECT id, domain, trigger_type, tenant_id, scope_json, snapshot_id, night_only, status,
+               watermark_start, cursor_tenant_id, cursor_scope_id, cursor_aggregate_id,
+               total_count, written_count, fail_count, last_error, started_time, finished_time,
+               is_deleted, created_time, updated_time
+        FROM bus_republish_batch
+        WHERE domain = #{domain}
+          AND is_deleted = 0
+          AND trigger_type IN ('MANUAL', 'SCHEDULED')
+          AND status IN (0, 1, 2)
+        <if test="!inWindow">
+          AND night_only = 0
+        </if>
+        ORDER BY CASE trigger_type WHEN 'MANUAL' THEN 0 ELSE 1 END, id
+        LIMIT 1
+    </select>
+
     <update id="advance">
         UPDATE bus_republish_batch
         SET cursor_tenant_id = #{tenantId},

@@ -30,7 +30,7 @@
 - 生产端表：`bus_outbox`、`bus_aggregate_version`、`bus_dead_letter`、`bus_republish_batch`（脚本位于 `META-INF/data-sync/`，按 `002 → 001 → 004 → 005` 等顺序执行，以生产端文档为准）。生产建议 `bus.schema-update=false`，由 DBA 预先执行并版本化管理。
 - 镜像表：由消费端 `MirrorDefinition.ddl` 描述；`schema-update=true`（默认）时启动创建缺失表/补缺列/索引，生产建议关闭后手工执行。
 - 通知表：`bus_notification_inbox`、`bus_notification_intent`（`META-INF/data-sync-notification/001-inbox.sql`、`002-intent.sql`）。生产建议 `data-sync.notification.schema-update=false`。
-- 事务隔离与锁：生产端使用 `SELECT ... FOR UPDATE SKIP LOCKED`，需要 MySQL 8.0+；消费端使用 `INSERT ... ON DUPLICATE KEY UPDATE`。长事务或锁等待会影响领取与写入，避免在业务事务内调用远程服务。
+- 事务隔离与锁：生产端领取采用单条查询 + 条件更新抢占，不依赖行锁语法，需要 MySQL 8.0+；消费端使用 `INSERT ... ON DUPLICATE KEY UPDATE`。长事务或锁等待会影响领取与写入，避免在业务事务内调用远程服务。
 - 字符集/时区：时间字段以数据库时间函数（`NOW(3)`）推进，建议应用与数据库时区一致（`bus.republish.zone` 只影响回填窗口与 cron 计算）。
 - 数据保留：
   - `bus_outbox` 已处理行按 `bus.cleanup.retain-days` 逻辑删除；需要物理归档时由 DBA 另建任务。
@@ -158,7 +158,7 @@
 
 1. relay 是否正常运行：检查应用日志「总线告警」、Redisson 是否可用（分片锁）、是否有多个实例争抢（正常）。
 2. Kafka 是否可用、topic 是否存在、认证是否有效：relay 对可重试错误按退避重试，致命错误进入死信。
-3. 数据库是否有长事务/锁等待（领取使用 `FOR UPDATE SKIP LOCKED`，通常不阻塞，但更新状态可能受锁影响）。
+3. 数据库是否有长事务/锁等待（领取使用条件更新抢占，通常不阻塞，但更新状态可能受锁影响）。
 4. 单条消息是否超过长度上限或序列化异常：这类会被判为致命错误进入死信，查看 `bus_dead_letter` 与 `last_error`。
 5. 若因 `outbox.pending` 中有大量因业务版本约束（聚合头阻塞、行级前置失败）无法投递的行，查看同聚合的队头行是否 `RETRY` 或 `INFLIGHT` 超时。
 

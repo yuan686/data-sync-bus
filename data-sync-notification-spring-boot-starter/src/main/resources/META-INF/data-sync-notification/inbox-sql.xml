@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 可靠通知收件箱 SQL。 -->
+<notification-inbox>
+    <sql id="claim">
+        INSERT INTO bus_notification_inbox (subscriber, domain, event_id) VALUES (?, ?, ?)
+    </sql>
+
+    <sql id="enqueue">
+        INSERT INTO bus_notification_intent
+            (intent_id, subscriber, domain, event_id, action_key, channel,
+             ordering_key, payload_json, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    </sql>
+</notification-inbox>

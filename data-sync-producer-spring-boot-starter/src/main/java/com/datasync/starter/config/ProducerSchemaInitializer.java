@@ -1,12 +1,14 @@
 package com.datasync.starter.config;
 
 import com.datasync.common.support.SqlTexts;
+import com.datasync.common.support.XmlSql;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -20,11 +22,7 @@ public final class ProducerSchemaInitializer {
 
     private static final String SCRIPT_DIR = "META-INF/data-sync/";
     private static final Pattern COLUMN_PATTERN = Pattern.compile("(?m)^\\s*`([a-z0-9_]+)`\\s+");
-    private static final String TABLE_QUERY =
-            "SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name = ?";
-    private static final String COLUMN_QUERY =
-            "SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?";
-    private static final String SCHEMA_QUERY = "SELECT DATABASE()";
+    private static final Map<String, String> SCHEMA_SQL = XmlSql.load(SCRIPT_DIR + "schema-sql.xml");
 
     private record TableSpec(String resource, String name) {
     }
@@ -65,7 +63,7 @@ public final class ProducerSchemaInitializer {
                 missing.add("缺少表 " + table.name());
                 continue;
             }
-            List<String> actual = jdbc.queryForList(COLUMN_QUERY, String.class, schema, table.name()).stream()
+            List<String> actual = jdbc.queryForList(SCHEMA_SQL.get("columns"), String.class, schema, table.name()).stream()
                     .map(value -> value.toLowerCase(Locale.ROOT)).toList();
             for (String column : requiredColumns(SqlTexts.readClasspath(table.resource()))) {
                 if (!actual.contains(column)) {
@@ -85,7 +83,7 @@ public final class ProducerSchemaInitializer {
     }
 
     private static String schema(JdbcTemplate jdbc) {
-        String schema = jdbc.queryForObject(SCHEMA_QUERY, String.class);
+        String schema = jdbc.queryForObject(SCHEMA_SQL.get("schema"), String.class);
         if (schema == null || schema.isBlank()) {
             throw new IllegalStateException("检查生产端总线表需要 JDBC URL 指定默认数据库（SELECT DATABASE() 为空）");
         }
@@ -93,7 +91,7 @@ public final class ProducerSchemaInitializer {
     }
 
     private static List<String> existingTables(JdbcTemplate jdbc, String schema, String table) {
-        return jdbc.queryForList(TABLE_QUERY, String.class, schema, table).stream()
+        return jdbc.queryForList(SCHEMA_SQL.get("tableExists"), String.class, schema, table).stream()
                 .map(name -> name.toLowerCase(Locale.ROOT)).toList();
     }
 

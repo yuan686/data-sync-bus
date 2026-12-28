@@ -96,7 +96,7 @@
 
 ### 4.2 领取规则
 
-`RelayStateService.claim` 在单个事务内完成「筛选 → 标记 INFLIGHT」：
+`RelayStateService.claim` 在单个事务内完成「一次筛选 → 条件更新抢占 INFLIGHT」，不使用行锁查询，也不在循环里反复查库：
 
 ```sql
 -- 简化后的语义（完整 SQL 见 OutboxMapper.xml）
@@ -112,19 +112,23 @@ WHERE o.domain = ? AND o.shard = ?
   AND o.is_deleted = 0
   AND o.next_attempt_at <= NOW(3)
   AND earlier.id IS NULL                      -- 只允许同聚合最小未完成版本（队头）
-  AND (...tier 条件...)
-ORDER BY o.aggregate_id, o.aggregate_version, o.id
-LIMIT ? FOR UPDATE OF o SKIP LOCKED
+  AND (o.status = 5 OR (o.status = 0 AND (o.attempts > 0 OR o.source IN ('CHANGE', 'REPUBLISH'))))
+ORDER BY
+  CASE WHEN o.status = 5 OR (o.status = 0 AND o.attempts > 0) THEN 1
+       WHEN o.source = 'CHANGE' THEN 2
+       ELSE 3 END,
+  o.aggregate_id, o.aggregate_version, o.id
+LIMIT ?
 ```
 
 - **同聚合队头**：通过 `LEFT JOIN ... IS NULL` 反连接，只领取同聚合中版本最小且未完成的行；队头发送成功后下一版本才可领取。旧事件阻塞时，其后续版本不会越过。
-- **三级领取优先级**（`CLAIM_MAX_TIER = 3`）：
+- **三级领取优先级**：单条 `ORDER BY CASE` 一次完成排序，不再按档位循环查询：
   1. tier 1：重试/回收行（`status=5` 或 `status=0 且 attempts>0`）；
   2. tier 2：首次投递的实时变更（`status=0, attempts=0, source=CHANGE`）；
   3. tier 3：首次投递的回填事件（`status=0, attempts=0, source=REPUBLISH`）。
   高优先级有可领取行时不会低优先级领取，避免回填挤占实时链路。
-- 领取后在同一事务内以随机 `claim_token` 批量标记 `status=4 (INFLIGHT)`，`lease_until = NOW(3) + leaseMs`（数据库时钟）。若实际更新行数与领取行数不一致则抛错回滚重试。
-- 事务遇到 `PessimisticLockingFailureException`（死锁）时立即重试，最多 3 次。
+- 领取后在同一事务内以随机 `claim_token` 执行条件更新 `markInflight`：`WHERE status IN (0,5) AND claim_token IS NULL AND next_attempt_at <= NOW(3) AND id IN (...)`，置 `status=4 (INFLIGHT)`、`lease_until = NOW(3) + leaseMs`（数据库时钟）。
+- 并发竞争时条件更新行数会少于候选行数，此时抛 `CannotAcquireLockException` 回滚整个事务并重试；事务遇到 `PessimisticLockingFailureException`（死锁/竞争）立即重试，最多 3 次。领取查询本身不加锁，也不会在循环中重复查询。
 
 ### 4.3 租约与续租
 

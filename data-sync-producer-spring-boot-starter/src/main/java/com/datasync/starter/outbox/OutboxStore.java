@@ -18,11 +18,10 @@ public interface OutboxStore {
     int insert(Collection<OutboxEntry> rows);
 
     /**
-     * 按域、分片和领取档位有界领取同聚合队头（SELECT ... FOR UPDATE SKIP LOCKED，调用方须在事务内）。
-     *
-     * @param tier 1 重试/回收，2 CHANGE，3 REPUBLISH
+     * 按域、分片一次领取同聚合队头（重试/回收 > CHANGE > REPUBLISH），调用方须在同一事务内用
+     * {@link #markInflight} 条件更新完成抢占。
      */
-    List<OutboxEntry> selectClaimable(String domain, int shard, int limit, int tier);
+    List<OutboxEntry> selectClaimable(String domain, int shard, int limit);
 
     int markInflight(Collection<Long> ids, String token, long leaseMs);
 
