@@ -49,6 +49,19 @@
   border-radius: 10px;
 }
 
+.vp-doc img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 20px auto;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
 @media (min-width: 960px) {
   .VPNavBarTitle .title {
     font-weight: 700;

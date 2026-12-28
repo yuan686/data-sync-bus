@@ -41,11 +41,7 @@
 
 不同下游服务（各自独立的消费组）可以同时订阅同一个 topic，分别走数据同步或通知路径：
 
-```text
-topic: bus.v1.{domain}（key = aggregateId）
-   ├─ 消费组 A（数据同步服务）  → MirrorDefinition → 按 aggregate_version 幂等写镜像表
-   └─ 消费组 B（通知服务）      → NotificationHandler → 事务收件箱 + 通知意图 → 外部渠道
-```
+![多消费组订阅示意图](../public/diagrams/multi-consumer-groups.svg)
 
 ## 能力矩阵
 
@@ -84,11 +80,7 @@ data-sync-bus/
 
 依赖方向单向：
 
-```text
-producer-starter  ──▶ common
-consumer-starter  ──▶ common
-notification-starter ──▶ consumer-starter ──▶ common
-```
+![模块依赖方向图](../public/diagrams/module-dependencies.svg)
 
 生产端与消费端互不依赖；可选通知模块只依赖消费端，不影响生产端。示例模块按角色分别依赖对应 starter，并复用不发布的 `data-sync-example-common`。
 

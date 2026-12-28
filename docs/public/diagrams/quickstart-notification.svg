@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="100%" role="img">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <style>text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+   .t { font-size: 15px; fill: #0f172a; } .ts { font-size: 13px; fill: #475569; }
+   .tb { font-size: 16px; font-weight: 600; } .th { font-size: 16px; font-weight: 700; fill: #fff; }</style>
+</defs><rect x="0" y="0" width="1120" height="560" fill="#ffffff"/>
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">消息通知接入：两条路径（普通 ChangeHandler 与可靠通知 Starter）</text>
+<rect x="390" y="80" width="340" height="46" rx="23.0" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2"/>
+<text x="560.0" y="108.0" class="tb" text-anchor="middle">同一业务变更事件（Kafka bus.v1.{domain}）</text>
+<line x1="480" y1="126" x2="270" y2="172" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="140" y="360" class="ts" text-anchor="middle">路径 A：轻量回调</text>
+<line x1="640" y1="126" x2="870" y2="172" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<text x="140" y="760" class="ts" text-anchor="middle">路径 B：可靠通知</text>
+<rect x="40" y="174" width="500" height="180" rx="10" fill="#fffbeb" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,174 H530 Q540,174 540,184 V208 H40 V184 Q40,174 50,174 Z" fill="#d97706"/>
+<text x="54" y="197" class="th" text-anchor="start">路径 A · 消费端 ChangeHandler（可接受重复）</text>
+<text x="54" y="228.0" class="t" text-anchor="start">依赖：data-sync-consumer-spring-boot-starter</text>
+<text x="54" y="248.2" class="t" text-anchor="start">注册 ChangeHandler.of(domain, (change) -&gt; { ... })</text>
+<text x="54" y="268.3" class="t" text-anchor="start">不声明 MirrorDefinition；writer=custom（自动识别）</text>
+<text x="54" y="288.5" class="t" text-anchor="start">配置 domains.&lt;domain&gt;.enabled=true；无需数据源与 Redis</text>
+<text x="54" y="308.6" class="t" text-anchor="start"></text>
+<text x="54" y="328.8" class="t" text-anchor="start">框架：解析信封 → 回调 → commitSync；失败退避、耗尽暂停</text>
+<text x="54" y="349.0" class="t" text-anchor="start">业务：自行判断重复、过滤回填、实现去重与补偿</text>
+<rect x="580" y="174" width="500" height="180" rx="10" fill="#f0fdfa" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M590,174 H1070 Q1080,174 1080,184 V208 H580 V184 Q580,174 590,174 Z" fill="#0d9488"/>
+<text x="594" y="197" class="th" text-anchor="start">路径 B · 可靠通知 Starter（事务防重 + 外部发送）</text>
+<text x="594" y="228.0" class="t" text-anchor="start">依赖：data-sync-notification-spring-boot-starter</text>
+<text x="594" y="248.2" class="t" text-anchor="start">注册 NotificationHandler.of(subscription, handler)</text>
+<text x="594" y="268.3" class="t" text-anchor="start">站内通知：直接写自己的通知表；建 bus_notification_inbox</text>
+<text x="594" y="288.5" class="t" text-anchor="start">外部发送：actions.enqueue(action) + 实现 NotificationSender</text>
+<text x="594" y="308.6" class="t" text-anchor="start">再建 bus_notification_intent；配置 subscriptions.&lt;name&gt;</text>
+<text x="594" y="328.8" class="t" text-anchor="start"></text>
+<text x="594" y="349.0" class="t" text-anchor="start">框架：收件箱防重、意图重试租约、结果分类与人工处置</text>
+<rect x="40" y="374" width="500" height="156" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,374 H530 Q540,374 540,384 V408 H40 V384 Q40,374 50,374 Z" fill="#d97706"/>
+<text x="54" y="397" class="th" text-anchor="start">路径 A 适用与边界</text>
+<text x="54" y="428.0" class="t" text-anchor="start">适用：可幂等重算、日志、可接受重复的轻量回调</text>
+<text x="54" y="448.2" class="t" text-anchor="start">不提供本地去重表与外部发送调度</text>
+<text x="54" y="468.3" class="t" text-anchor="start">处理器抛异常 → 整批重试，可能再次调用成功的处理器</text>
+<text x="54" y="488.5" class="t" text-anchor="start">不要把它当作通知中心；发送失败会占住分区</text>
+<rect x="580" y="374" width="500" height="156" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M590,374 H1070 Q1080,374 1080,384 V408 H580 V384 Q580,374 590,374 Z" fill="#0d9488"/>
+<text x="594" y="397" class="th" text-anchor="start">路径 B 适用与边界</text>
+<text x="594" y="428.0" class="t" text-anchor="start">适用：站内信、待办、短信、邮件、推送</text>
+<text x="594" y="448.2" class="t" text-anchor="start">默认跳过 REPUBLISH / SNAPSHOT 回填，避免群发历史</text>
+<text x="594" y="468.3" class="t" text-anchor="start">不内置渠道 SDK、模板与频控；需自行实现渠道适配器</text>
+<text x="594" y="488.5" class="t" text-anchor="start">结果不明不自动重发非幂等渠道；提供 resolve / cancel</text>
+</svg>

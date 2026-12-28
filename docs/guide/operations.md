@@ -8,21 +8,7 @@
 
 生产服务同时承担"写业务数据 + 写 outbox + relay 投递"；消费服务承担"镜像同步 / 通知"。
 
-```
-┌──────────────────────────┐       ┌──────────────────────────┐
-│ 业务服务（生产端）        │       │ 消费服务（消费端）        │
-│  业务事务 + OutboxWriter  │──┐    │ MirrorDefinition /       │
-│  RelayWorker（分片锁）    │  │    │ ChangeHandler /          │
-│  Backfill / Cleanup       │  │    │ NotificationHandler      │
-└──────────┬───────────────┘  │    └────────────┬─────────────┘
-           │                  ▼                 │
-           │            ┌──────────┐            │
-           └───────────►│  MySQL   │◄───────────┘
-                        └──────────┘
-           │                  │                 │
-           ▼                  ▼                 ▼
-        Kafka ◄───────────────┴──────────────► Redis(Redisson，仅生产端 relay)
-```
+![单体部署拓扑图](../public/diagrams/deployment-topology.svg)
 
 ### 1.2 拆分模式
 

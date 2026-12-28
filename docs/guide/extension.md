@@ -8,19 +8,7 @@
 
 ## 1. 如何选择扩展路径
 
-```text
-要扩展什么？
-├─ 新增业务数据的同步 / 通知
-│   ├─ 整行变更同步 ────────▶ 新 DomainKey + 载荷类；生产端 DataDomain，消费端 MirrorDefinition
-│   ├─ 业务事件（非整行）──▶ BusinessEventPublisher + 消费端 ChangeHandler
-│   └─ 外部通知（短信/推送）▶ NotificationHandler + NotificationSender
-├─ 替换 / 定制框架组件
-│   ├─ 发号器 / 锁 / Producer / 死信 ─▶ 定义同类型 Bean 覆盖生产端默认实现
-│   ├─ 表结构 / 列 / 索引 ────────────▶ 调整 DomainKey 或 MirrorDefinition，由 schema 初始化处理
-│   ├─ 写库行为 ──────────────────────▶ 自定义 ChangeHandler 或 writer=custom
-│   └─ 渠道 / 订阅 ───────────────────▶ NotificationSender / NotificationSubscription
-└─ 跨进程 / 系统集成 ────────────────▶ 使用 Kafka topic bus.v1.{domain} 与线协议自行消费
-```
+![扩展决策树](../public/diagrams/extension-decision.svg)
 
 | 需求 | 推荐做法 | 避免 |
 |---|---|---|

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 600" width="100%" role="img">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <style>text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+   .t { font-size: 15px; fill: #0f172a; } .ts { font-size: 13px; fill: #475569; }
+   .tb { font-size: 16px; font-weight: 600; } .th { font-size: 16px; font-weight: 700; fill: #fff; }</style>
+</defs><rect x="0" y="0" width="1080" height="600" fill="#ffffff"/>
+<rect x="20" y="16" width="1040" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">单体部署拓扑（生产服务与消费服务分离，消费端不依赖 Redis）</text>
+<rect x="40" y="82" width="420" height="150" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,82 H450 Q460,82 460,92 V116 H40 V92 Q40,82 50,82 Z" fill="#2563eb"/>
+<text x="54" y="105" class="th" text-anchor="start">业务服务（生产端）</text>
+<text x="54" y="136.0" class="t" text-anchor="start">业务事务 + OutboxWriter + ChangePublisher</text>
+<text x="54" y="156.2" class="t" text-anchor="start">RelayWorker（Redisson 分片锁）</text>
+<text x="54" y="176.3" class="t" text-anchor="start">BackfillExecutor / OutboxCleaner / DeliveryMonitor</text>
+<text x="54" y="196.5" class="t" text-anchor="start">依赖：MySQL + Redis + Kafka</text>
+<rect x="620" y="82" width="420" height="150" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M630,82 H1030 Q1040,82 1040,92 V116 H620 V92 Q620,82 630,82 Z" fill="#0d9488"/>
+<text x="634" y="105" class="th" text-anchor="start">消费服务（消费端 / 可选通知）</text>
+<text x="634" y="136.0" class="t" text-anchor="start">MirrorDefinition 或 ChangeHandler</text>
+<text x="634" y="156.2" class="t" text-anchor="start">NotificationHandler / NotificationSender（可选）</text>
+<text x="634" y="176.3" class="t" text-anchor="start">各域独立消费组、状态与指标</text>
+<text x="634" y="196.5" class="t" text-anchor="start">依赖：MySQL（镜像/通知表） + Kafka，不连 Redis</text>
+<line x1="250" y1="232" x2="250" y2="285" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<line x1="460" y1="157" x2="620" y2="157" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="143" y="540" class="ts" text-anchor="middle">Kafka bus.v1.{domain}</text>
+<line x1="830" y1="232" x2="830" y2="285" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<rect x="40" y="288" width="420" height="104" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<text x="58" y="316" class="tb" text-anchor="start">MySQL（业务库 + bus_outbox 等总线表）</text>
+<text x="58" y="342.0" class="ts" text-anchor="start">生产端与 outbox 同库同事务；消费端镜像表可在独立库</text>
+<text x="58" y="361.0" class="ts" text-anchor="start">通知收件箱与意图表需与 NotificationHandler 业务写入同库</text>
+<rect x="620" y="288" width="420" height="104" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="638" y="316" class="tb" text-anchor="start">Kafka + Redis</text>
+<text x="638" y="342.0" class="ts" text-anchor="start">Kafka：bus.v1.{domain}，key = aggregateId</text>
+<text x="638" y="361.0" class="ts" text-anchor="start">Redis：仅生产端 relay 需要（分片锁、广播唤醒、回填/清理锁）</text>
+<line x1="460" y1="340" x2="620" y2="340" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="40" y="420" width="1000" height="160" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
+<text x="58" y="448" class="tb" text-anchor="start">拆分部署（可选）</text>
+<text x="58" y="476.0" class="ts" text-anchor="start">只写 outbox 进程：bus.outbox.enabled=true、bus.enabled=false → 只需要 MySQL（可不连 Kafka / Redis）</text>
+<text x="58" y="498.4" class="ts" text-anchor="start">独立 relay 进程：bus.enabled=true + bus.relay-domains 指定域 → 需要相同 outbox 库、Kafka、Redis 与 DataDomain</text>
+<text x="58" y="520.8" class="ts" text-anchor="start">通知与镜像消费可拆为不同服务、独立扩缩容；同一域所有实例的配置须保持一致</text>
+</svg>

@@ -4,29 +4,7 @@
 
 ## 1. 总体架构
 
-```text
-                         ┌──────────────────────────── 生产端服务（业务库 + 可选 Redis） ───────────────────────────┐
-业务请求 ──▶ 业务 Service  │ 业务表写入 + ChangePublisher / ChangeRecorder / BusinessEventPublisher 在同一事务       │
-                         │   ├─ beforeCommit：锁 bus_aggregate_version 行，version+1；PAYLOAD 读快照写 bus_outbox   │
-                         │   └─ afterCommit：进程内唤醒 + Redisson 发布 bus:outbox:{domain}                          │
-                         │                                                                                         │
-                         │ RelayWorker（每分片 1 线程，默认 8 分片）                                                  │
-                         │   分片锁 bus:relay:{domain}:{shard} → 领取 PENDING/RETRY 行（SKIP LOCKED，同聚合队头）       │
-                         │   ID 模式先用 DataDomain.loadSnapshot 补全快照 → Producer.send(key=aggregateId) → flush   │
-                         │   成功 SENT / 可重试 RETRY(退避) / 不可重试或超限 DEAD(+bus_dead_letter)                    │
-                         │                                                                                         │
-                         │ 调度器：每秒监控+回填 tick、每 5 秒回收过期租约；cron 定期建批 / 逻辑清理                     │
-                         └───────────────────────────────────────────┬─────────────────────────────────────────────┘
-                                                                     │ Kafka topic bus.v1.{domain}
-                                                                     │ key = aggregateId
-                  ┌──────────────────────────────────────────────────┼──────────────────────────────────────────────┐
-                  ▼                                                  ▼                                              ▼
-   消费组 A：数据同步（MirrorDefinition）              消费组 B：自定义回调（ChangeHandler）          消费组 C：可靠通知（NotificationHandler）
-   ConsumerWorker 单线程/消费者                         ConsumerWorker（复用同一消费内核）             独立订阅组 + 事务收件箱 bus_notification_inbox
-   解析信封 → Change → 按批折叠                         解析信封 → Change → 业务回调                   事务内写业务/站内通知表 + 登记通知意图
-   按 aggregate_version 条件 UPSERT 镜像表             不落镜像表；重复/回填由业务负责               提交成功才提交 Kafka 位点
-   写库成功 commitSync；失败退避重试、耗尽暂停          失败退避重试、耗尽暂停                        通知意图表驱动外发线程（逐条租约领取、渠道适配器、重试与结果归属）
-```
+![总体架构原理图](../public/diagrams/architecture-overview.svg)
 
 ## 2. 模块与包职责
 
@@ -79,32 +57,7 @@
 
 ### 3.1 PAYLOAD 模式事务时序
 
-```text
-业务线程                          Spring 事务同步              OutboxWriter / 数据库
-   │                                  │                              │
-   ├─ @Transactional 开始              │                              │
-   ├─ 写业务表（UPDATE/INSERT）         │                              │
-   ├─ publisher.publish(domain,tenant,ids,op)
-   │     └─ 校验真实事务；按主键升序去重分批
-   │     └─ 事务内调用 DataDomain.loadSnapshot(ids)，缺行则抛 BusinessException
-   ├─ recorder.recordReload(...)       │                              │
-   │     └─ 绑定事务资源 Buffer；登记 beforeCommit 同步回调             │
-   ├─ （可多次 publish/record，合并到同一 Buffer）                       │
-   │                                  │                              │
-   │                          beforeCommit                          │
-   │                                  ├─ 按主键升序 ensureRows + FOR UPDATE 锁 bus_aggregate_version
-   │                                  ├─ incrementVersions 取得每个聚合新版本（version+1）
-   │                                  ├─ PAYLOAD：锁后重新读取最终快照（本事务内可见未提交修改）
-   │                                  ├─ 生成雪花 ID 作为 outbox.id 与 event_id
-   │                                  ├─ shard = floorMod(aggregateId, shardCount)
-   │                                  ├─ INSERT bus_outbox（status=0，schema_version=2）
-   │                                  └─ 按 tenant 分组（同聚合 tenant 必须一致，否则抛错）
-   ├─ 事务提交成功                     │                              │
-   │                          afterCommit：进程内 WakeupSignal + Redisson 发布 bus:outbox:{domain}
-   ├─ 返回业务结果                     │                              │
-   │                                  │                              │
-   └─ 事务回滚：Buffer 解除绑定，不写 outbox、不发送唤醒
-```
+![PAYLOAD 模式事务时序图](../public/diagrams/producer-write-flow.svg)
 
 关键实现：
 
@@ -225,14 +178,7 @@ LIMIT ? FOR UPDATE OF o SKIP LOCKED
 
 ### 4.7 outbox 状态机
 
-```text
-                 ┌──────────── promote / replay ────────────┐
-                 ▼                                            │
-  [0 PENDING] ──领取──▶ [4 INFLIGHT] ──成功──▶ [1 SENT]（逻辑删除 is_deleted=1）
-      ▲                    │  ├─可重试(未超限)──▶ [5 RETRY] ──到期后 tier1 再领取──▶ [4 INFLIGHT]
-      │                    │  └─不可重试或超限──▶ [3 DEAD] + bus_dead_letter（is_deleted=1）
-      └── 租约过期回收 ─────┘
-```
+![outbox 状态机](../public/diagrams/outbox-state-machine.svg)
 
 状态码：`0=PENDING`、`1=SENT`、`2=MERGED`（保留兼容，不再写入）、`3=DEAD`、`4=INFLIGHT`、`5=RETRY`。
 
@@ -309,32 +255,7 @@ LIMIT ? FOR UPDATE OF o SKIP LOCKED
 
 ### 7.3 ConsumerWorker 消费循环
 
-```text
-loop:
-  创建 Consumer → subscribe(topic, rebalanceListener)
-  while running:
-    处理人工恢复请求（resumeIfRequested）
-    if (!initialized): initCatchUp
-        - partitionsFor(topic)：topic 尚不存在则打印“等待创建”，sleep 后重试，不算失败
-        - 读取 committed / endOffsets / beginningOffsets
-        - rebuild=true：把 beginningOffsets 提交为消费组位点并 seekToBeginning
-        - 需要追平（rebuild，或任一分区无已提交位点，或旧位点大于末尾）：记录 target=endOffsets，状态保持未追平
-        - 否则：直接 markCaughtUp（正常重启且已有位点）
-    records = poll(pollTimeout)
-    if !records.isEmpty(): handle(records)
-        - 解析每条消息为 Change，并记录每分区首 offset 与“末 offset+1”待提交位点
-        - 校验 + 写入器 upsertBatch（可能包含 ID 回查、同批折叠、版本条件 SQL）
-        - 失败：consecutiveFailures+1、failedAttempts+1
-            - 未耗尽：rewind 到首 offset，指数退避 sleep，返回 false（不提交位点）
-            - 耗尽：rewind，pause 全部分配分区，标记 suspended，保留位点，返回 false
-        - 成功：逐条回调 onReceived、调用 onBatch；记录 processed（内存中已成功位点）
-               commitSync(commit)；提交失败只告警
-               status.onSuccess() 清零连续失败；failedAttempts=0；记录指标
-    periodic()（每秒最多一次）
-        - 刷新 lag（本实例分配分区 currentLag 之和，未知 -1）
-        - 若在追平中：检查各分区已提交位点是否达到 target 或 target 不大于 earliest → markCaughtUp
-  异常退出循环：非主动停止时记录告警、按退避 sleep 后重建消费者
-```
+![ConsumerWorker 消费循环](../public/diagrams/consumer-loop.svg)
 
 ### 7.4 位点提交与重平衡
 
@@ -376,31 +297,7 @@ loop:
 
 ### 8.1 两条独立链路
 
-```text
-Kafka 事件（topic bus.v1.{domain}，独立消费组）
-   │
-   ▼
-ConsumerWorker（复用消费内核：拉取、解析、位点、退避暂停）
-   │ upsertBatch：逐条事件单独事务
-   ▼
-NotificationEventProcessor
-   │  1. INSERT bus_notification_inbox(subscriber, domain, event_id)
-   │       └─ 唯一键冲突 → 已处理过，直接跳过（不调用处理器）
-   │  2. 默认跳过 source=REPUBLISH / op=SNAPSHOT 的回填事件（登记为已跳过）
-   │  3. 调用 NotificationHandler.handle(change, actions)
-   │       ├─ 业务可写自己的站内通知表等（加入同一本地事务）
-   │       └─ actions.enqueue(action) → 收集待写入动作，返回 intentId
-   │  4. 同事务批量 INSERT bus_notification_intent（若不登记动作则只占收件箱）
-   │  5. 提交成功 → 消费端再 commitSync Kafka 位点
-   │     事务失败 → 收件箱、业务写入、意图全部回滚，事件留在原分区重试
-   ▼
-NotificationIntentDispatcher（独立线程池，默认 1 线程，可配）
-   │  1. 回收过期 SENDING 租约（recoverExpired）
-   │  2. 领取一条到期意图（SKIP LOCKED；同一排序键只允许最老非终态动作被领取）
-   │  3. 调用 NotificationSender.send(task)，按 DeliveryResult 分类推进状态
-   ▼
-bus_notification_intent 状态机 + 人工处置（NotificationService）
-```
+![可靠通知双链路原理图](../public/diagrams/notification-flow.svg)
 
 ### 8.2 收件箱语义
 

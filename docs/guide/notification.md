@@ -240,33 +240,7 @@ data-sync:
 
 ### 6.1 整体流程
 
-```text
-Kafka(bus.v1.{domain})
-   │
-   ▼ 通知消费线程（每个订阅一个）
-NotificationEventProcessor：每个事件单独开启 TransactionTemplate
-   │
-   ├─ INSERT 收件箱 (subscriber, domain, event_id) ──已存在──▶ 跳过（重复投递，视为成功）
-   │
-   ▼ 首次接受
-NotificationHandler.handle(change, actions)
-   ├─ 写业务表（站内通知等）
-   └─ actions.enqueue(...) ──▶ 批量插入 bus_notification_intent（PENDING）
-   │
-   ▼ 提交事务
-   ├─ 异常：业务写入、收件箱、意图全部回滚，按退避重试直到耗尽暂停订阅
-   └─ 成功：commitSync Kafka 位点
-
-已提交的意图（PENDING）
-   │
-   ▼ NotificationIntentDispatcher：按租约领取（同 orderingKey 前序未完成时不领取）
-NotificationSender.send(NotificationTask)
-   │
-   ├─ delivered ──────────────▶ SENT
-   ├─ retryable ──────────────▶ RETRY_WAIT（退避后重试至上限 → FAILED）
-   ├─ permanent ──────────────▶ FAILED（等待人工 resolve/cancel）
-   └─ unknown / 抛异常 ───────▶ 幂等渠道重试至上限后 UNKNOWN；非幂等渠道直接 UNKNOWN
-```
+![可靠通知入站与外发链路原理图](../public/diagrams/notification-flow.svg)
 
 ### 6.2 入站事务与收件箱
 
@@ -278,6 +252,8 @@ NotificationSender.send(NotificationTask)
 - 收件箱记录不默认过期。其保留范围必须覆盖允许的重放范围（Kafka 保留期、人工重置位点、灾备恢复）；删除收件箱记录或重置到保留范围外会让同一事件再次进入处理器。生产需自行制定清理策略（见[运维手册](/guide/operations)）。
 
 ### 6.3 通知意图状态机
+
+![通知意图状态机](../public/diagrams/notification-intent-state.svg)
 
 意图状态定义在 `NotificationIntentStatus`：
 
