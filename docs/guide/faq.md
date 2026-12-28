@@ -144,7 +144,7 @@ npm run docs:build    # 构建到 docs/.vitepress/dist
 npm run docs:deploy   # 构建并发布到 gh-pages 分支
 ```
 
-GitHub Pages 源配置为 `gh-pages` 分支根目录，访问地址 `https://yuan686.github.io/data-sync-bus/`。详细说明见[构建、测试与贡献](/guide/contributing)。
+GitHub Pages 源配置为 `gh-pages` 分支根目录，访问地址 `https://yuan686.github.io/data-sync-bus/`。推送到 `master` 后由 GitHub Actions 工作流 `Deploy Docs to GitHub Pages` 自动构建并更新 `gh-pages` 分支；本地仍可用 `npm run docs:deploy` 手动发布作为备用。详细说明见[构建、测试与贡献](/guide/contributing)。
 
 ### 如何参与贡献或反馈问题？
 

@@ -7,6 +7,8 @@
 > - [项目总览](https://yuan686.github.io/data-sync-bus/guide/overview) · [架构与设计原理](https://yuan686.github.io/data-sync-bus/guide/architecture) · [快速上手](https://yuan686.github.io/data-sync-bus/guide/quick-start)
 > - [公共契约与线协议](https://yuan686.github.io/data-sync-bus/guide/protocol) · [生产端 Starter](https://yuan686.github.io/data-sync-bus/guide/producer) · [消费端 Starter](https://yuan686.github.io/data-sync-bus/guide/consumer) · [可靠通知 Starter](https://yuan686.github.io/data-sync-bus/guide/notification)
 > - [扩展开发](https://yuan686.github.io/data-sync-bus/guide/extension) · [部署与运维](https://yuan686.github.io/data-sync-bus/guide/operations) · [FAQ](https://yuan686.github.io/data-sync-bus/guide/faq) · [构建、测试与贡献](https://yuan686.github.io/data-sync-bus/guide/contributing)
+>
+> 文档源码位于 `docs/`。每次推送到 `master` 后，GitHub Actions 工作流 `.github/workflows/deploy-docs.yml` 会自动构建并发布到 GitHub Pages（`gh-pages` 分支），无需手工部署；本地可用 `cd docs && npm run docs:deploy` 作为备用发布方式。
 
 ## 项目定位：数据同步 + 消息通知
 

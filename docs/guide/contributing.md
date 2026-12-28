@@ -96,12 +96,14 @@ npm run docs:deploy  # 构建并发布到当前仓库的 gh-pages 分支
 
 发布说明：
 
-- `docs/package.json` 中的 `docs:deploy` 调用 `gh-pages -d .vitepress/dist --branch gh-pages --dotfiles -m "docs: deploy github pages"`，会把构建产物推送到远端 `gh-pages` 分支（需要本机配置好 GitHub 推送权限）。
+- **推送即自动发布**：`.github/workflows/deploy-docs.yml` 在每次推送到 `master`（以及手动触发）时自动执行 `npm ci` → `npm run docs:build` → 将构建产物强制推送到 `gh-pages` 分支，GitHub Pages 随后自动更新。因此只需正常提交并推送 `docs/` 源码，无需手工发布；推送后可在仓库 Actions 页面查看 `Deploy Docs to GitHub Pages` 运行状态。
+- 自动发布失败时（如 Actions 不可用），可在本地备用执行 `npm run docs:deploy` 手动推送到 `gh-pages` 分支（需要本机配置好 GitHub 推送权限）；两者发布内容一致。
 - GitHub 仓库设置中 Pages 的发布源应为 `gh-pages` 分支根目录（`/`）。若通过脚本初始化，可在仓库 Settings → Pages 选择 `Deploy from a branch` → `gh-pages` → `/`。
+- 不要手工编辑 `gh-pages` 分支；该分支是构建产物，每次发布会被工作流覆盖。
 - `docs/.vitepress/config.mts` 中 `base` 固定为 `/data-sync-bus/`，与 GitHub Pages 项目站点路径一致；如更换仓库名或改为自定义域名需同步调整 `base` 与 `head` 中的图标路径。
-- `ignoreDeadLinks: false`：构建时会校验站内链接与锚点，出现死链会构建失败，提交前请先本地 `npm run docs:build`。
+- `ignoreDeadLinks: false`：构建时会校验站内链接与锚点，出现死链会构建失败，提交前请先本地 `npm run docs:build`；工作流同样会执行该检查，构建失败时 Pages 不会更新。
 - 新增文档页时，在 `docs/guide/` 下创建 Markdown 并在 `docs/.vitepress/config.mts` 的 `nav` / `sidebar` 中登记（或作为既有章节的二级页面）；使用绝对路径链接（如 `/guide/consumer`）避免相对路径歧义。
-- 依赖与构建产物已在 `.gitignore` 中忽略（`docs/node_modules/`、`docs/.vitepress/cache/`、`docs/.vitepress/dist/`）。
+- 依赖与构建产物已在 `.gitignore` 中忽略（`docs/node_modules/`、`docs/.vitepress/cache/`、`docs/.vitepress/dist/`）；`docs/public/` 下的文件（如 `.nojekyll`、`logo.svg`）会原样发布到站点根目录。
 
 ## 5. 代码约定
 
