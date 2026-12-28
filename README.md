@@ -2,6 +2,12 @@
 
 **业务变更总线（Spring Boot Starter）：既做数据同步下发，也做消息通知。**
 
+> **完整文档（VitePress 站点）**：https://yuan686.github.io/data-sync-bus/
+>
+> - [项目总览](https://yuan686.github.io/data-sync-bus/guide/overview) · [架构与设计原理](https://yuan686.github.io/data-sync-bus/guide/architecture) · [快速上手](https://yuan686.github.io/data-sync-bus/guide/quick-start)
+> - [公共契约与线协议](https://yuan686.github.io/data-sync-bus/guide/protocol) · [生产端 Starter](https://yuan686.github.io/data-sync-bus/guide/producer) · [消费端 Starter](https://yuan686.github.io/data-sync-bus/guide/consumer) · [可靠通知 Starter](https://yuan686.github.io/data-sync-bus/guide/notification)
+> - [扩展开发](https://yuan686.github.io/data-sync-bus/guide/extension) · [部署与运维](https://yuan686.github.io/data-sync-bus/guide/operations) · [FAQ](https://yuan686.github.io/data-sync-bus/guide/faq) · [构建、测试与贡献](https://yuan686.github.io/data-sync-bus/guide/contributing)
+
 ## 项目定位：数据同步 + 消息通知
 
 本仓库不只是一个「数据同步下发组件」，而是一条由业务事务驱动的可靠消息总线：业务在同一个事务里写业务表并登记变更，starter 把变更可靠投递到 Kafka，下游服务订阅后，既可以**同步数据**（写镜像表），也可以**发送消息通知**。两条路径共用同一条可靠链路，区别只在消费端如何处理消息。

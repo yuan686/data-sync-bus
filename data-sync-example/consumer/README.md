@@ -34,9 +34,9 @@ mvn clean install "-Dmaven.test.skip=true"
 
 ```xml
 <dependency>
-    <groupId>com.datasync</groupId>
+    <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.4</version>
 </dependency>
 ```
 
@@ -51,7 +51,7 @@ mvn clean install "-Dmaven.test.skip=true"
 
 ## 要写的代码
 
-1. 每个域注册一个 `MirrorDefinition` Bean，声明域、表名、主键、业务列、删除标记与 DDL，见 `ExampleConsumerConfiguration`。总线维护列 `tenant_id`、`is_deleted`、`occurred_at`、`aggregate_version`、`synced_time` 不需要映射。订阅、幂等写入、位点提交、失败重试与追平全部由 starter 处理，不需要建 `bus_inbox` 或 `bus_consumer_dead_letter`，也不需要处理重复投递。
+1. 每个域注册一个 `MirrorDefinition` Bean，声明域、表名、主键、业务列、删除标记与 DDL，见 `ExampleConsumerConfiguration`。总线维护列 `tenant_id`、`is_deleted`、`occurred_at`、`aggregate_version`、`synced_time` 不需要映射。订阅、幂等写入、位点提交、失败重试与追平全部由 starter 处理，不需要自建事件去重表或消费端死信表，也不需要处理重复投递。
 2. 业务查询直接读镜像表，见 `MirrorService`、`ProductDetailMirrorService`。starter 默认每批打印一条处理条数与消息 ID；需要自定义日志时注册自己的 `ConsumeLogCallback` Bean 即可。不写镜像表、只做判断或回调时，开启该域并注册 `ChangeHandler.of(...)`，见仓库根目录 README 消费端第 8 节。
 
 ## 要建的表
