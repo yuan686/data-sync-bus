@@ -145,7 +145,7 @@ curl "http://127.0.0.1:9991/api/v1/product-details?pageNo=1&pageSize=20" "$AUTH"
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.4</version>
 </dependency>
 ```
 
@@ -664,7 +664,7 @@ DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxS
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.4</version>
 </dependency>
 ```
 
@@ -1162,7 +1162,7 @@ mvn -pl data-sync-example/consumer -am spring-boot:run
 
 单元测试使用 JUnit 5 + Mockito + AssertJ。部分测试（如 `JdbcChangeWriterTest`、`ProducerSchemaInitializerMysqlTest`、`NotificationFlowExampleTest`）依赖本机 MySQL，可通过 `DSB_TEST_JDBC_USER` / `DSB_TEST_JDBC_PASSWORD` 设置账号；`ConsumerRetryResumeKafkaExampleTest` 需要本机 Kafka，默认 `127.0.0.1:9092`，可通过系统属性或环境变量 `DSB_TEST_KAFKA_BOOTSTRAP_SERVERS` 覆盖。真实 Kafka 示例每次创建带随机后缀的独立 topic 和消费组，不删除共享测试集群上的 topic。运行前请确认中间件可用。
 
-发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.3`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
+发布到私有仓库前请确认 `pom.xml` 中的 `groupId`（`io.github.yuan686`）、版本（`1.0.4`）与仓库地址符合发布规范；本项目不依赖任何外部工程坐标（父 POM 为 Spring Boot 官方 parent，发号器与异常内置）。
 
 ---
 
