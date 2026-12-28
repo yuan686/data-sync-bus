@@ -1,8 +1,8 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.ChangeSource;
-import com.datasync.common.DomainKey;
-import com.datasync.common.Operation;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.Operation;
 import com.datasync.starter.config.DomainComponents;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.domain.DomainRegistry;
@@ -109,7 +109,7 @@ class ChangePublisherTest {
     void idModePublishesIdsWithoutLoadingSnapshots() {
         beginTransaction();
         ChangePublisher idPublisher = new ChangePublisher(registry(new CategoryDomain(reader),
-                com.datasync.common.PayloadMode.ID));
+                com.datasync.common.envelope.PayloadMode.ID));
 
         idPublisher.publish(CATEGORY, 1L, List.of(1L, 2L), Operation.UPDATE);
         fireBeforeCommit();
@@ -148,10 +148,10 @@ class ChangePublisherTest {
     }
 
     private DomainRegistry registry(CategoryDomain dataDomain) {
-        return registry(dataDomain, com.datasync.common.PayloadMode.PAYLOAD);
+        return registry(dataDomain, com.datasync.common.envelope.PayloadMode.PAYLOAD);
     }
 
-    private DomainRegistry registry(CategoryDomain dataDomain, com.datasync.common.PayloadMode payloadMode) {
+    private DomainRegistry registry(CategoryDomain dataDomain, com.datasync.common.envelope.PayloadMode payloadMode) {
         ChangeRecorder recorder = new ChangeRecorder(writer, mock(OutboxNotification.class), CATEGORY.name(),
                 CATEGORY.name(), 204800, dataDomain, payloadMode);
         return new DomainRegistry(CATEGORY.name(), Map.of(CATEGORY.name(), new DomainComponents(CATEGORY.name(),

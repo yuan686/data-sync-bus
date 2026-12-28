@@ -1,6 +1,6 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.Backoffs;
+import com.datasync.common.support.Backoffs;
 
 import java.util.function.DoubleSupplier;
 

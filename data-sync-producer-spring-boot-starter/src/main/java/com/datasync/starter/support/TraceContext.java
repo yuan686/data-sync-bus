@@ -1,6 +1,6 @@
 package com.datasync.starter.support;
 
-import com.datasync.common.BusConstants;
+import com.datasync.common.support.BusConstants;
 import org.slf4j.MDC;
 
 /**

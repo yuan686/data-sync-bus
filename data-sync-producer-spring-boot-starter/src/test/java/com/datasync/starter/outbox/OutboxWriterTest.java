@@ -1,13 +1,13 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.ChangeSource;
-import com.datasync.common.Operation;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.Operation;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.OutboxEntry;
 
 import com.datasync.starter.republish.RealtimeOverrideTracker;
-import com.datasync.starter.support.SnowflakeIdGenerator;
 import com.datasync.starter.support.BusinessException;
+import com.datasync.starter.support.SnowflakeIdGenerator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

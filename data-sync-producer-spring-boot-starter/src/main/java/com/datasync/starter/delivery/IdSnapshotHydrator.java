@@ -1,9 +1,9 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.EnvelopeCodec;
-import com.datasync.common.Operation;
-import com.datasync.common.PayloadMode;
-import com.datasync.common.Texts;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.envelope.Operation;
+import com.datasync.common.envelope.PayloadMode;
+import com.datasync.common.support.Texts;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.domain.DomainSnapshots;
 import com.datasync.starter.entity.OutboxEntry;

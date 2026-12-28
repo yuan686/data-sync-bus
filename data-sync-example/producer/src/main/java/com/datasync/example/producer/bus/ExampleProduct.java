@@ -1,6 +1,6 @@
 package com.datasync.example.producer.bus;
 
-import com.datasync.common.DomainKey;
+import com.datasync.common.domain.DomainKey;
 import lombok.Data;
 
 import java.math.BigDecimal;

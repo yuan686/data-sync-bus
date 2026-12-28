@@ -1,17 +1,18 @@
 package com.datasync.notification.config;
 
-import com.datasync.common.BusConstants;
+import com.datasync.common.support.BusConstants;
 import com.datasync.consumer.config.DataSyncConsumerProperties;
-import com.datasync.notification.NotificationRuntime;
-import com.datasync.notification.NotificationSender;
-import com.datasync.notification.NotificationService;
-import com.datasync.notification.NotificationHandler;
-import com.datasync.notification.internal.NotificationIntentDispatcher;
-import com.datasync.notification.internal.NotificationIntentStore;
-import com.datasync.notification.internal.NotificationConsumerFactory;
-import com.datasync.notification.internal.NotificationConsumers;
-import com.datasync.notification.internal.NotificationSchema;
-import com.datasync.notification.internal.NotificationInboxStore;
+import com.datasync.notification.delivery.NotificationIntentDispatcher;
+import com.datasync.notification.delivery.NotificationIntentStore;
+import com.datasync.notification.delivery.NotificationSender;
+import com.datasync.notification.handler.NotificationHandler;
+import com.datasync.notification.inbox.NotificationConsumerFactory;
+import com.datasync.notification.inbox.NotificationConsumers;
+import com.datasync.notification.inbox.NotificationInboxStore;
+import com.datasync.notification.inbox.NotificationSchema;
+import com.datasync.notification.runtime.NotificationRuntime;
+import com.datasync.notification.runtime.NotificationService;
+
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;

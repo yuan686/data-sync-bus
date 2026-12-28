@@ -1,6 +1,6 @@
 package com.datasync.starter.config;
 
-import com.datasync.common.PayloadMode;
+import com.datasync.common.envelope.PayloadMode;
 import com.datasync.starter.cleanup.OutboxCleaner;
 import com.datasync.starter.delivery.BackoffPolicy;
 import com.datasync.starter.delivery.DeliveryMetrics;
@@ -11,7 +11,6 @@ import com.datasync.starter.delivery.RelayStateService;
 import com.datasync.starter.delivery.RelayWorker;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.mapper.DeadLetterMapper;
-import com.datasync.starter.republish.RepublishMapper;
 import com.datasync.starter.monitoring.DeliveryMonitor;
 import com.datasync.starter.outbox.ChangeRecorder;
 import com.datasync.starter.outbox.OutboxNotification;
@@ -21,6 +20,7 @@ import com.datasync.starter.outbox.WakeupSignal;
 import com.datasync.starter.republish.BackfillExecutor;
 import com.datasync.starter.republish.BackfillPageWriter;
 import com.datasync.starter.republish.RealtimeOverrideTracker;
+import com.datasync.starter.republish.RepublishMapper;
 import com.datasync.starter.republish.RepublishService;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import io.micrometer.core.instrument.MeterRegistry;

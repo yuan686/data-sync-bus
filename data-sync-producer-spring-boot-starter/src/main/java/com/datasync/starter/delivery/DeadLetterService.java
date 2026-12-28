@@ -1,7 +1,7 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.BusConstants;
-import com.datasync.common.MessageEnvelope;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.support.BusConstants;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.DeadLetter;
 import com.datasync.starter.entity.OutboxEntry;

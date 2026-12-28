@@ -4,9 +4,9 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.datasync.common.ChangeSource;
-import com.datasync.common.MessageEnvelope;
-import com.datasync.common.Operation;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.envelope.Operation;
 import com.datasync.starter.outbox.OutboxStatus;
 import lombok.Data;
 

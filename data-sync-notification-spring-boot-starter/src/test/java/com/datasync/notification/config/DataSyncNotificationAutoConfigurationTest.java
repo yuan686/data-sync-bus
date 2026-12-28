@@ -1,11 +1,12 @@
 package com.datasync.notification.config;
 
-import com.datasync.common.DomainKey;
+import com.datasync.common.domain.DomainKey;
 import com.datasync.consumer.config.DataSyncConsumerAutoConfiguration;
-import com.datasync.notification.NotificationRuntime;
-import com.datasync.notification.NotificationHandler;
-import com.datasync.notification.NotificationSubscription;
-import com.datasync.notification.internal.NotificationTestDatabase;
+import com.datasync.notification.NotificationTestDatabase;
+import com.datasync.notification.handler.NotificationHandler;
+import com.datasync.notification.handler.NotificationSubscription;
+import com.datasync.notification.runtime.NotificationRuntime;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

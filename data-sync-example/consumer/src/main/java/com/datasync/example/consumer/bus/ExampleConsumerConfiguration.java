@@ -1,6 +1,6 @@
 package com.datasync.example.consumer.bus;
 
-import com.datasync.consumer.MirrorDefinition;
+import com.datasync.consumer.mirror.MirrorDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

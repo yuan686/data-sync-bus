@@ -1,6 +1,7 @@
 package com.datasync.common.republish;
 
-import com.datasync.common.BusConstants;
+import com.datasync.common.support.BusConstants;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 import lombok.Data;

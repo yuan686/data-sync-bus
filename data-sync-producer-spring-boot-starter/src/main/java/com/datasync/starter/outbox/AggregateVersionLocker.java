@@ -1,6 +1,6 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.Batches;
+import com.datasync.common.support.Batches;
 import com.datasync.starter.entity.AggregateVersion;
 import com.datasync.starter.mapper.AggregateVersionMapper;
 

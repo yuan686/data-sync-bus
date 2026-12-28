@@ -1,11 +1,13 @@
 package com.datasync.consumer.config;
 
-import com.datasync.common.DomainKey;
-import com.datasync.consumer.ConsumeLogCallback;
-import com.datasync.consumer.DataSyncConsumers;
-import com.datasync.consumer.DefaultConsumeLogCallback;
-import com.datasync.consumer.MirrorDefinition;
-import com.datasync.consumer.ConsumerProperties;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.consumer.change.ChangeHandler;
+import com.datasync.consumer.change.ConsumeLogCallback;
+import com.datasync.consumer.change.DefaultConsumeLogCallback;
+import com.datasync.consumer.mirror.MirrorDefinition;
+import com.datasync.consumer.runtime.ConsumerProperties;
+import com.datasync.consumer.runtime.DataSyncConsumers;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.CompositeHealthContributor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;

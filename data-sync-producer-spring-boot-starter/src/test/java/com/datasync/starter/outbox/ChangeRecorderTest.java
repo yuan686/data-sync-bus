@@ -1,7 +1,7 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.ChangeSource;
-import com.datasync.common.Operation;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.Operation;
 import com.datasync.starter.support.BusinessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -111,7 +111,7 @@ class ChangeRecorderTest {
         beginTransaction();
         com.datasync.starter.domain.DataDomain<?> dataDomain = mock(com.datasync.starter.domain.DataDomain.class);
         ChangeRecorder withDomain = new ChangeRecorder(writer, notification, "property", "房产", 204800,
-                dataDomain, com.datasync.common.PayloadMode.PAYLOAD);
+                dataDomain, com.datasync.common.envelope.PayloadMode.PAYLOAD);
         withDomain.record(1L, 10086L, Operation.CREATE, id -> Map.of("id", id, "from", "loader"));
         fireBeforeCommit();
         verify(dataDomain, never()).loadSnapshot(any());
@@ -126,7 +126,7 @@ class ChangeRecorderTest {
         beginTransaction();
         com.datasync.starter.domain.DataDomain<?> dataDomain = mock(com.datasync.starter.domain.DataDomain.class);
         ChangeRecorder idRecorder = new ChangeRecorder(writer, notification, "property", "房产", 204800,
-                dataDomain, com.datasync.common.PayloadMode.ID);
+                dataDomain, com.datasync.common.envelope.PayloadMode.ID);
         idRecorder.recordReload(1L, java.util.List.of(10086L), Operation.UPDATE);
         fireBeforeCommit();
         verify(dataDomain, never()).loadSnapshot(any());

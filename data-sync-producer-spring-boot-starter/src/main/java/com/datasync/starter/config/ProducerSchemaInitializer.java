@@ -1,6 +1,6 @@
 package com.datasync.starter.config;
 
-import com.datasync.common.SqlTexts;
+import com.datasync.common.support.SqlTexts;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 

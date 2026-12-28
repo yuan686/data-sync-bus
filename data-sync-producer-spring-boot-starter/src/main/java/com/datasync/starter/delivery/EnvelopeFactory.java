@@ -1,9 +1,9 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.ChangeSource;
-import com.datasync.common.EnvelopeCodec;
-import com.datasync.common.MessageEnvelope;
-import com.datasync.common.Operation;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.envelope.Operation;
 import com.datasync.starter.entity.OutboxEntry;
 
 import java.time.ZoneId;
@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * 从 outbox 行装配 Kafka 信封。纯内存转换。
  * ID 模式须先由 {@link IdSnapshotHydrator} 把完整快照填进 {@code payloadJson}。
- * 投递到 Kafka 的 {@code schemaVersion} 固定为 {@link com.datasync.common.MessageEnvelope#SCHEMA_VERSION}。
+ * 投递到 Kafka 的 {@code schemaVersion} 固定为 {@link com.datasync.common.envelope.MessageEnvelope#SCHEMA_VERSION}。
  *
  * @author yuan686
  */

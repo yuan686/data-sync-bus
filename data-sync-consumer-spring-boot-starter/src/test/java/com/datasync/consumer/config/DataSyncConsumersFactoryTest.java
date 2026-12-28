@@ -1,12 +1,15 @@
 package com.datasync.consumer.config;
 
-import com.datasync.common.DomainKey;
-import com.datasync.common.EnvelopeCodec;
-import com.datasync.common.MessageEnvelope;
-import com.datasync.common.Operation;
-import com.datasync.consumer.ChangeHandler;
-import com.datasync.consumer.DataSyncConsumers;
-import com.datasync.consumer.MirrorDefinition;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.envelope.Operation;
+import com.datasync.consumer.LocalMysql;
+import com.datasync.consumer.change.ChangeHandler;
+import com.datasync.consumer.mirror.MirrorDefinition;
+import com.datasync.consumer.mirror.SnapshotLoader;
+import com.datasync.consumer.runtime.DataSyncConsumers;
+
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.MockConsumer;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
@@ -17,7 +20,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import com.datasync.consumer.LocalMysql;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;

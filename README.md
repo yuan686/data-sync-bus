@@ -456,7 +456,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 
 - 进入终态（`SENT`/`DEAD`）即逻辑删除（`is_deleted=1`），保留窗口内不物理删除。
 - `bus.cleanup` 默认开启，按 cron 加 Redisson 分布式锁分批逻辑删除：过期 outbox 已处理行（按 `created_time` 与 `retain-days`）、已处理死信（`replay_status<>0`，按 `dead-retain-days`）、`DONE` 批次（按 `finished_time` 与 `batch-retain-days`）；每轮最多 100 批。
-- 物理清理当前仅保留开关 `bus.cleanup.physical-purge-enabled`（默认 `false`，**尚未实现**），作为需单独授权的运维动作。
+- 清理只置 `is_deleted=1`，不物理删除历史行。
 
 ### 8.4 可观测
 
@@ -500,7 +500,6 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.publisher.max-backoff-ms` | `30000` | 重试退避上限 |
 | `bus.publisher.jitter-ratio` | `0.2` | 退避抖动比例，0~1 |
 | `bus.publisher.max-attempts` | `10` | 最大尝试次数，超过转死信 |
-| `bus.publisher.stats-interval-ms` | `10000` | 预留（当前未生效） |
 | `bus.publisher.alert-retry-count` | `5` | 待发送重试次数告警阈值 |
 | `bus.publisher.alert-pending-seconds` | `10` | outbox lag 告警阈值（秒） |
 | `bus.publisher.notify-topic` | `bus:outbox:{domain}` | Redisson 广播唤醒频道 |
@@ -511,7 +510,6 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.republish.interval-days` | `30` | 定期批次最小间隔天数 |
 | `bus.republish.rate-per-second` | `50` | 回填速率（行/秒） |
 | `bus.republish.page-size` | `1000` | 每页读取主键数，1~1000 |
-| `bus.republish.snapshot-window-ms` | `1000` | 实时覆盖 tracker 窗口（正确性不依赖它） |
 | `bus.republish.window-start` | `01:00` | 夜间窗口开始 |
 | `bus.republish.window-end` | `07:00` | 夜间窗口结束（start 晚于 end 表示跨天） |
 | `bus.republish.backpressure` | `5000` | REPUBLISH 未投递行达到该值暂停回填 |
@@ -524,7 +522,6 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.cleanup.dead-retain-days` | `30` | 已处理死信保留天数 |
 | `bus.cleanup.batch-size` | `5000` | 每批清理行数 |
 | `bus.cleanup.batch-retain-days` | `180` | `DONE` 批次保留天数 |
-| `bus.cleanup.physical-purge-enabled` | `false` | 预留的物理清理开关（当前未实现） |
 | `bus.cleanup.lock-key` | `bus:cleanup:{domain}` | 清理锁键 |
 
 启动校验会在启动阶段直接失败并给出明确原因，例如缺少 `bus.domain(s)`、domain/domains 同时配置、`lease-ms` 小于 `delivery.timeout.ms + 5000`、续租区间非法、`batch-size`/`page-size`/退避参数越界等。
@@ -1135,7 +1132,7 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 ## 清理与保留
 
 - outbox 终态即逻辑删（`is_deleted=1`），默认保留 7 天；已处理死信默认 30 天；`DONE` 批次默认 180 天。
-- 物理清理当前未实现（`physical-purge-enabled` 仅声明），不要误以为开启后会删除历史数据。
+- 清理只置 `is_deleted=1`，不物理删除历史行。
 
 ## 告警
 
@@ -1353,7 +1350,7 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 - **无外部工程依赖**：`groupId=io.github.yuan686`，父 POM 为 Spring Boot 官方 parent，发号器与异常内置。
 - **D-08**：追平判断（`caughtUp`/`rebuild`）为本仓库业务特定设计，非业界标准。
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
-- **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
+- **仅逻辑清理**：清理只置 `is_deleted=1`，不做物理删除，需要归档时由运维按保留期另行处理。
 - **消费端不落消费死信**：数据同步失败暂停并保留 Kafka 位点，状态可用全量重同步修复；补数据走生产端全量重发。可靠通知只在可选模式下按需创建收件箱和通知意图表，没有通用消费失败表或自动跳过。
 - **数据同步不新增消费端表**：有 `MirrorDefinition` 时使用 `JdbcChangeWriter`，依靠版本条件幂等。`ChangeHandler` 是兼容的轻量回调，不承担事务收件箱或外部发送补偿。
 - **不内置通知渠道**：本项目是数据同步与消息通知共用的 Spring Boot Starter/库，不是独立的通知中心；渠道、收件人、模板和最终送达由接入方负责。

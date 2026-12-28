@@ -2,9 +2,9 @@ package com.datasync.starter.republish;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.datasync.common.BusConstants;
-import com.datasync.common.ChangeSource;
-import com.datasync.common.Texts;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.support.BusConstants;
+import com.datasync.common.support.Texts;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.entity.RepublishBatch;

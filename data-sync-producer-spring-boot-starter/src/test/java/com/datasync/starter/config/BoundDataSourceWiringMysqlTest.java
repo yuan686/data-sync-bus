@@ -1,7 +1,7 @@
 package com.datasync.starter.config;
 
-import com.datasync.common.DomainKey;
-import com.datasync.common.Operation;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.Operation;
 import com.datasync.starter.domain.DomainRegistry;
 import com.datasync.starter.outbox.BusinessEventPublisher;
 import com.datasync.starter.support.BusinessException;

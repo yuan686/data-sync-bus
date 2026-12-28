@@ -1,6 +1,6 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.PayloadMode;
+import com.datasync.common.envelope.PayloadMode;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.entity.OutboxEntry;
 import org.junit.jupiter.api.Test;

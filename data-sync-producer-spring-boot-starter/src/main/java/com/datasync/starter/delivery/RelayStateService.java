@@ -1,7 +1,7 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.Batches;
-import com.datasync.common.BusConstants;
+import com.datasync.common.support.Batches;
+import com.datasync.common.support.BusConstants;
 import com.datasync.starter.entity.DeadLetter;
 import com.datasync.starter.entity.OutboxEntry;
 import com.datasync.starter.mapper.DeadLetterMapper;

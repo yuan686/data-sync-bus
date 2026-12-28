@@ -1,9 +1,9 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.Batches;
-import com.datasync.common.BusConstants;
-import com.datasync.common.DomainKey;
-import com.datasync.common.Operation;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.Operation;
+import com.datasync.common.support.Batches;
+import com.datasync.common.support.BusConstants;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.domain.DomainRegistry;
 import com.datasync.starter.domain.DomainSnapshots;
