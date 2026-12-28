@@ -1,5 +1,7 @@
-package com.datasync.consumer.internal;
+package com.datasync.consumer;
 
+import com.datasync.common.BusConstants;
+import com.datasync.common.PayloadMode;
 import lombok.Data;
 
 import java.time.Duration;
@@ -22,10 +24,10 @@ public class ConsumerProperties {
     private String domain;
     /** 没有已提交位点时从哪里开始，只允许 earliest 或 latest。 */
     private String autoOffsetReset = "earliest";
-    private int batchSize = 500;
+    private int batchSize = BusConstants.CHUNK_SIZE;
 
     /** 单条记录允许的最大处理尝试次数；耗尽后暂停分区，不跳过。 */
-    private int maxAttempts = 8;
+    private int maxAttempts = BusConstants.DEFAULT_MAX_ATTEMPTS;
     /** 单次退避的上限，只控制等待时长，不决定尝试次数。 */
     private Duration retryBackoffMax = Duration.ofSeconds(30);
     private int alertAfterFailures = 5;
@@ -33,7 +35,7 @@ public class ConsumerProperties {
     private int concurrency = 1;
     /** 本仓库业务特定设计，非业界标准。 */
     private boolean rebuild = false;
-    private com.datasync.common.PayloadMode payloadMode = com.datasync.common.PayloadMode.PAYLOAD;
+    private PayloadMode payloadMode = PayloadMode.PAYLOAD;
     private Duration pollTimeout = Duration.ofMillis(100);
     private Map<String, String> kafkaProperties = new LinkedHashMap<>();
     private Health health = new Health();

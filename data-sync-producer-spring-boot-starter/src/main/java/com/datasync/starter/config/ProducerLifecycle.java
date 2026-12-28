@@ -20,6 +20,9 @@ public class ProducerLifecycle implements SmartLifecycle {
         this.registry = registry;
     }
 
+    /**
+     * 返回生产端数据域注册表
+     */
     public DomainRegistry registry() {
         return registry;
     }

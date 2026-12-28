@@ -1,4 +1,4 @@
-package com.datasync.consumer.internal;
+package com.datasync.consumer;
 
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;

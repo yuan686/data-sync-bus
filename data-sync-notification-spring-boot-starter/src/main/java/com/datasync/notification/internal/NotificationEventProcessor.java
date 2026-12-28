@@ -2,8 +2,9 @@ package com.datasync.notification.internal;
 
 import com.datasync.common.ChangeSource;
 import com.datasync.common.Operation;
+import com.datasync.common.Validations;
 import com.datasync.consumer.Change;
-import com.datasync.consumer.internal.ChangeWriter;
+import com.datasync.consumer.ChangeWriter;
 import com.datasync.notification.NotificationHandler;
 import com.datasync.notification.NotificationSubscription;
 
@@ -54,9 +55,7 @@ public final class NotificationEventProcessor<P> implements ChangeWriter<Change<
                 if (!externalEnabled) {
                     throw new IllegalStateException("登记了通知动作，但未注册 NotificationSender 或执行器已关闭");
                 }
-                if (action == null) {
-                    throw new IllegalArgumentException("通知动作不能为空");
-                }
+                Validations.notNull(action, "通知动作不能为空");
                 if (!keys.add(action.key())) {
                     throw new IllegalArgumentException("同一事件内通知动作 key 重复：" + action.key());
                 }

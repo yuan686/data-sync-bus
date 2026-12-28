@@ -23,9 +23,15 @@ import java.util.function.Function;
  */
 public final class MirrorDefinition<P> {
 
+    public static final String COLUMN_TENANT_ID = "tenant_id";
+    public static final String COLUMN_IS_DELETED = "is_deleted";
+    public static final String COLUMN_OCCURRED_AT = "occurred_at";
+    public static final String COLUMN_AGGREGATE_VERSION = "aggregate_version";
+    public static final String COLUMN_SYNCED_TIME = "synced_time";
+
     /** 由写入器维护的列，业务不能再映射。 */
-    private static final Set<String> RESERVED =
-            Set.of("tenant_id", "is_deleted", "occurred_at", "aggregate_version", "synced_time");
+    private static final Set<String> RESERVED = Set.of(COLUMN_TENANT_ID, COLUMN_IS_DELETED, COLUMN_OCCURRED_AT,
+            COLUMN_AGGREGATE_VERSION, COLUMN_SYNCED_TIME);
 
     private final DomainKey<P> domain;
     private final String table;

@@ -3,11 +3,12 @@ package com.datasync.starter.delivery;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.Operation;
 import com.datasync.common.PayloadMode;
+import com.datasync.common.Texts;
 import com.datasync.starter.domain.DataDomain;
+import com.datasync.starter.domain.DomainSnapshots;
 import com.datasync.starter.entity.OutboxEntry;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,9 +20,6 @@ import java.util.Map;
  */
 public final class IdSnapshotHydrator {
 
-    /** 回查快照的 IN 上限。 */
-    static final int SNAPSHOT_CHUNK = 500;
-
     private final String domain;
     private final PayloadMode payloadMode;
     private final DataDomain<?> dataDomain;
@@ -32,6 +30,10 @@ public final class IdSnapshotHydrator {
         this.dataDomain = dataDomain;
     }
 
+    /**
+     * 按主键回查 ID 模式 outbox 行的完整快照并分类出可投递与可重试项
+     * @param rows 待处理的 outbox 行
+     */
     public HydrateOutcome fill(List<OutboxEntry> rows) {
         if (!payloadMode.idMode() || rows.isEmpty()) {
             return new HydrateOutcome(rows, List.of());
@@ -57,9 +59,9 @@ public final class IdSnapshotHydrator {
         }
         Map<Long, ?> loaded;
         try {
-            loaded = load(pending.stream().map(OutboxEntry::getAggregateId).distinct().toList());
+            loaded = DomainSnapshots.load(dataDomain, pending.stream().map(OutboxEntry::getAggregateId).distinct().toList());
         } catch (RuntimeException e) {
-            String reason = "ID 模式回查快照失败：" + e.getClass().getSimpleName() + ": " + e.getMessage();
+            String reason = "ID 模式回查快照失败：" + Texts.errorSummary(e);
             for (OutboxEntry row : pending) {
                 retryable.add(new MessageDispatcher.Failure(row, reason));
             }
@@ -69,7 +71,7 @@ public final class IdSnapshotHydrator {
             Object snapshot = loaded.get(row.getAggregateId());
             if (snapshot == null) {
                 retryable.add(new MessageDispatcher.Failure(row,
-                        "数据域 " + domain + " 未查到主键 [" + row.getAggregateId() + "] 的快照"));
+                        DomainSnapshots.missingMessage(domain, List.of(row.getAggregateId()))));
                 continue;
             }
             row.setPayloadJson(EnvelopeCodec.writePayload(snapshot));
@@ -78,15 +80,9 @@ public final class IdSnapshotHydrator {
         return new HydrateOutcome(ready, retryable);
     }
 
-    private Map<Long, Object> load(List<Long> ids) {
-        Map<Long, Object> loaded = new LinkedHashMap<>();
-        for (int from = 0; from < ids.size(); from += SNAPSHOT_CHUNK) {
-            List<Long> chunk = ids.subList(from, Math.min(from + SNAPSHOT_CHUNK, ids.size()));
-            loaded.putAll(dataDomain.loadSnapshot(chunk));
-        }
-        return loaded;
-    }
-
+    /**
+     * ID 模式快照回填结果：可直接投递的行与需重试的失败项
+     */
     public record HydrateOutcome(List<OutboxEntry> ready, List<MessageDispatcher.Failure> retryable) {
     }
 }

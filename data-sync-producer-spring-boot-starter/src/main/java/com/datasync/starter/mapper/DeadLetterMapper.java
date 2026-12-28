@@ -20,6 +20,8 @@ public interface DeadLetterMapper extends BaseMapper<DeadLetter> {
 
     int insert(DeadLetter row);
 
+    int batchInsert(@Param("rows") java.util.Collection<DeadLetter> rows);
+
     List<DeadLetter> listPending(@Param("domain") String domain, @Param("limit") int limit);
 
     int markReplayed(@Param("id") long id, @Param("time") LocalDateTime time);

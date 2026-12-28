@@ -7,6 +7,7 @@ import com.datasync.starter.mapper.AggregateVersionMapper;
 import com.datasync.starter.mapper.DeadLetterMapper;
 import com.datasync.starter.mapper.OutboxMapper;
 import com.datasync.starter.republish.RepublishMapper;
+import com.datasync.starter.outbox.AggregateVersionLocker;
 import com.datasync.starter.outbox.ChangePublisher;
 import com.datasync.starter.outbox.ChangeRecorder;
 import com.datasync.starter.outbox.BusinessEventPublisher;
@@ -63,6 +64,16 @@ import java.util.Map;
 @EnableConfigurationProperties(SyncProperties.class)
 public class OutboxAutoConfiguration {
 
+    private static final String MAPPER_BASE_PACKAGES = "com.datasync.starter.mapper,com.datasync.starter.republish";
+    private static final String DATASOURCE_BEAN_PROPERTY = "bus.datasource-bean";
+    private static final String SQL_SESSION_FACTORY_BEAN = "busSqlSessionFactory";
+    private static final String SQL_SESSION_TEMPLATE_BEAN = "busSqlSessionTemplate";
+    private static final String TRANSACTION_TEMPLATE_BEAN = "busTransactionTemplate";
+
+    /**
+     * 创建按 worker-id 配置的雪花 ID 生成器
+     * @param properties 配置属性
+     */
     @Bean
     @ConditionalOnMissingBean(SnowflakeIdGenerator.class)
     public SnowflakeIdGenerator snowflakeIdGenerator(SyncProperties properties) {
@@ -75,14 +86,19 @@ public class OutboxAutoConfiguration {
     @Conditional(DefaultDataSourceCondition.class)
     public MapperScannerConfigurer busMapperScannerConfigurer() {
         MapperScannerConfigurer scanner = new MapperScannerConfigurer();
-        scanner.setBasePackage("com.datasync.starter.mapper,com.datasync.starter.republish");
+        scanner.setBasePackage(MAPPER_BASE_PACKAGES);
         return scanner;
     }
 
+    /**
+     * 创建总线 Mapper XML 注册器以绑定独立 SqlSessionFactory
+     * @param beans Spring BeanFactory
+     * @param properties 配置属性
+     */
     @Bean
     public MapperXmlRegistrar mapperXmlRegistrar(BeanFactory beans, SyncProperties properties) {
         SqlSessionFactory factory = StringUtils.hasText(properties.getDatasourceBean())
-                ? beans.getBean("busSqlSessionFactory", SqlSessionFactory.class)
+                ? beans.getBean(SQL_SESSION_FACTORY_BEAN, SqlSessionFactory.class)
                 : beans.getBean(SqlSessionFactory.class);
         return new MapperXmlRegistrar(factory);
     }
@@ -116,62 +132,111 @@ public class OutboxAutoConfiguration {
         return sessionFactory;
     }
 
+    /**
+     * 创建总线专用的 SqlSessionTemplate
+     */
     @Bean
     @Conditional(BoundDataSourceCondition.class)
     public SqlSessionTemplate busSqlSessionTemplate(
-            @Qualifier("busSqlSessionFactory") SqlSessionFactory sqlSessionFactory) {
+            @Qualifier(SQL_SESSION_FACTORY_BEAN) SqlSessionFactory sqlSessionFactory) {
         return new SqlSessionTemplate(sqlSessionFactory);
     }
 
+    /**
+     * 创建总线 outbox Mapper
+     * @return 总线 outbox Mapper
+     */
     @Bean
     @Conditional(BoundDataSourceCondition.class)
-    public OutboxMapper busOutboxMapper(@Qualifier("busSqlSessionTemplate") SqlSessionTemplate template) {
+    public OutboxMapper busOutboxMapper(@Qualifier(SQL_SESSION_TEMPLATE_BEAN) SqlSessionTemplate template) {
         return template.getMapper(OutboxMapper.class);
     }
 
+    /**
+     * 创建总线聚合版本 Mapper
+     * @return 总线聚合版本 Mapper
+     */
     @Bean
     @Conditional(BoundDataSourceCondition.class)
     public AggregateVersionMapper busAggregateVersionMapper(
-            @Qualifier("busSqlSessionTemplate") SqlSessionTemplate template) {
+            @Qualifier(SQL_SESSION_TEMPLATE_BEAN) SqlSessionTemplate template) {
         return template.getMapper(AggregateVersionMapper.class);
     }
 
+    /**
+     * 创建总线死信 Mapper
+     * @return 总线死信 Mapper
+     */
     @Bean
     @Conditional(BoundDataSourceCondition.class)
-    public DeadLetterMapper busDeadLetterMapper(@Qualifier("busSqlSessionTemplate") SqlSessionTemplate template) {
+    public DeadLetterMapper busDeadLetterMapper(@Qualifier(SQL_SESSION_TEMPLATE_BEAN) SqlSessionTemplate template) {
         return template.getMapper(DeadLetterMapper.class);
     }
 
+    /**
+     * 创建总线重发批次 Mapper
+     * @return 总线重发批次 Mapper
+     */
     @Bean
     @Conditional(BoundDataSourceCondition.class)
-    public RepublishMapper busRepublishMapper(@Qualifier("busSqlSessionTemplate") SqlSessionTemplate template) {
+    public RepublishMapper busRepublishMapper(@Qualifier(SQL_SESSION_TEMPLATE_BEAN) SqlSessionTemplate template) {
         return template.getMapper(RepublishMapper.class);
     }
 
     /** 绑定模式下的事务模板只用于 relay/回填；业务事务相同 DataSource 时仍可加入。 */
-    @Bean(name = "busTransactionTemplate")
+    @Bean(name = TRANSACTION_TEMPLATE_BEAN)
     @Conditional(BoundDataSourceCondition.class)
     public TransactionTemplate busBoundTransactionTemplate(SyncProperties properties, BeanFactory beans) {
         return new TransactionTemplate(new DataSourceTransactionManager(boundDataSource(properties, beans)));
     }
 
+    /**
+     * 创建数据域一致性校验器
+     * @param properties 配置属性
+     */
     @Bean
     public DomainGuard domainGuard(SyncProperties properties) {
         return DomainGuard.check(properties);
     }
 
+    /**
+     * 创建实时变更覆盖跟踪器，用于回填时跳过已实时投递的聚合
+     * @return 实时变更覆盖跟踪器
+     */
     @Bean
     public RealtimeOverrideTracker realtimeOverrideTracker() {
         return new RealtimeOverrideTracker();
     }
 
+    /**
+     * 同聚合版本加锁与递增。
+     *
+     * @param versionMapper 版本表 Mapper
+     * @return 事务内版本锁入口
+     */
     @Bean
-    public OutboxWriter outboxWriter(SnowflakeIdGenerator ids, AggregateVersionMapper versionMapper,
+    @ConditionalOnMissingBean(AggregateVersionLocker.class)
+    public AggregateVersionLocker aggregateVersionLocker(AggregateVersionMapper versionMapper) {
+        return new AggregateVersionLocker(versionMapper);
+    }
+
+    /**
+     * 事务内写 outbox 的唯一入口。
+     *
+     * @param ids 发号器
+     * @param versionLocker 版本锁入口
+     * @param outboxStore outbox 写入口
+     * @param overrides 实时覆盖跟踪器
+     * @param properties 总线配置
+     * @param environment Spring 环境
+     * @return outbox 写入器
+     */
+    @Bean
+    public OutboxWriter outboxWriter(SnowflakeIdGenerator ids, AggregateVersionLocker versionLocker,
                                      OutboxStore outboxStore, ObjectProvider<RealtimeOverrideTracker> overrides,
                                      SyncProperties properties, Environment environment) {
-        String producer = StringUtils.hasText(properties.getProducer())
-                ? properties.getProducer() : environment.getProperty("spring.application.name", "unknown");
-        return new OutboxWriter(ids, versionMapper, outboxStore, overrides, producer,
+        return new OutboxWriter(ids, versionLocker, outboxStore, overrides,
+                properties.producerName(environment),
                 properties.getPublisher().getShardCount(), properties);
     }
 
@@ -186,6 +251,14 @@ public class OutboxAutoConfiguration {
         return BusRedissonClients.create(environment);
     }
 
+    /**
+     * 创建数据域组件工厂
+     * @param properties 配置属性
+     * @param ids 主键集合
+     * @param outboxStore outbox 状态存储
+     * @param outboxWriter outbox 写入器
+     * @param environment Spring 环境
+     */
     @Bean
     public DomainComponentsFactory domainComponentsFactory(SyncProperties properties,
                                                            ObjectProvider<RedissonClient> redisson,
@@ -196,12 +269,20 @@ public class OutboxAutoConfiguration {
                                                            ObjectProvider<MeterRegistry> meters,
                                                            ObjectProvider<DataDomain<?>> domains,
                                                            ObjectProvider<Producer<String, String>> producers,
-                                                             Environment environment,
-                                                             @Qualifier("busTransactionTemplate") TransactionTemplate tx) {
+                                                           Environment environment,
+                                                           @Qualifier(TRANSACTION_TEMPLATE_BEAN) TransactionTemplate tx) {
         return new DomainComponentsFactory(properties, redisson, ids, outboxStore, deadLetterMapper,
                 republishMapper, overrides, outboxWriter, meters, domains, producers, environment, tx);
     }
 
+    /**
+     * 创建并注册全部已配置数据域的组件注册表
+     * @param properties 配置属性
+     * @param factory 数据域组件工厂
+     * @param dataSource 业务数据源
+     * @param beans Spring BeanFactory
+     * @return 数据域组件注册表
+     */
     @Bean
     public DomainRegistry domainRegistry(SyncProperties properties, DomainComponentsFactory factory,
                                          ObjectProvider<RedissonClient> redisson,
@@ -243,11 +324,21 @@ public class OutboxAutoConfiguration {
         return registry.recorder(registry.defaultDomain());
     }
 
+    /**
+     * 创建事务内 outbox 变更发布器
+     * @param registry 注册表或指标注册表
+     */
     @Bean
     public ChangePublisher changePublisher(DomainRegistry registry) {
         return new ChangePublisher(registry);
     }
 
+    /**
+     * 创建事务内业务事件发布器
+     * @param outboxWriter outbox 写入器
+     * @param properties 配置属性
+     * @return 事务内业务事件发布器
+     */
     @Bean
     public BusinessEventPublisher businessEventPublisher(OutboxWriter outboxWriter, SyncProperties properties) {
         return new BusinessEventPublisher(outboxWriter, properties);
@@ -270,7 +361,7 @@ public class OutboxAutoConfiguration {
     public static final class BoundDataSourceCondition extends SpringBootCondition {
         @Override
         public ConditionOutcome getMatchOutcome(ConditionContext context, AnnotatedTypeMetadata metadata) {
-            boolean bound = StringUtils.hasText(context.getEnvironment().getProperty("bus.datasource-bean"));
+            boolean bound = StringUtils.hasText(context.getEnvironment().getProperty(DATASOURCE_BEAN_PROPERTY));
             return new ConditionOutcome(bound, bound ? "已配置 bus.datasource-bean" : "未配置 bus.datasource-bean");
         }
     }
@@ -278,7 +369,7 @@ public class OutboxAutoConfiguration {
     public static final class DefaultDataSourceCondition extends SpringBootCondition {
         @Override
         public ConditionOutcome getMatchOutcome(ConditionContext context, AnnotatedTypeMetadata metadata) {
-            boolean fallback = !StringUtils.hasText(context.getEnvironment().getProperty("bus.datasource-bean"));
+            boolean fallback = !StringUtils.hasText(context.getEnvironment().getProperty(DATASOURCE_BEAN_PROPERTY));
             return new ConditionOutcome(fallback, fallback ? "使用现有数据源装配" : "已显式绑定 bus.datasource-bean");
         }
     }

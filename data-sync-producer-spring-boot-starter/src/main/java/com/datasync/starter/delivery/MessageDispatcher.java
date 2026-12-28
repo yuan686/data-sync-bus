@@ -2,6 +2,7 @@ package com.datasync.starter.delivery;
 
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
+import com.datasync.common.Texts;
 import com.datasync.starter.entity.OutboxEntry;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.Producer;
@@ -13,11 +14,12 @@ import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /**
@@ -29,8 +31,9 @@ import java.util.function.Supplier;
 @Slf4j
 public class MessageDispatcher {
 
-    private static final int ERROR_MAX_LENGTH = 500;
     private static final long WAIT_TIMEOUT_MS = 60_000L;
+    private static final long POLL_TIMEOUT_MS = 200L;
+    private static final long NANOS_PER_MILLI = 1_000_000L;
 
     private final Supplier<Producer<String, String>> producers;
     private final String topic;
@@ -63,12 +66,23 @@ public class MessageDispatcher {
     public record Failure(OutboxEntry row, String reason) {
     }
 
+    /**
+     * Kafka 批量投递结果：已发送主键、可重试失败与致命失败
+     */
     public record SendOutcome(List<Long> sent, List<Failure> retryable, List<Failure> fatal) {
+        /**
+         * 返回本次投递结果是否没有任何条目
+         */
         public boolean isEmpty() {
             return sent.isEmpty() && retryable.isEmpty() && fatal.isEmpty();
         }
     }
 
+    /**
+     * 按批次向 Kafka 投递 outbox 行并分类每条结果
+     * @param rows 待处理的 outbox 行
+     * @return 批量投递分类结果
+     */
     public SendOutcome send(List<OutboxEntry> rows) {
         return send(rows, null);
     }
@@ -80,13 +94,23 @@ public class MessageDispatcher {
         if (rows.isEmpty()) {
             return new SendOutcome(List.of(), List.of(), List.of());
         }
-        List<OutboxEntry> sendable = new ArrayList<>(rows.size());
         List<Failure> fatal = new ArrayList<>();
+        List<OutboxEntry> sendable = assembleSendable(rows, fatal);
+        SyncSubmit submit = submitAsync(sendable, onWait);
+        List<Long> sent = new ArrayList<>();
+        List<Failure> retryable = new ArrayList<>();
+        collectOutcomes(sendable, submit, onWait, sent, retryable, fatal);
+        return new SendOutcome(sent, retryable, fatal);
+    }
+
+    /** 装配信封与编码值；超过上限或编码失败的行直接判为不可重试。 */
+    private List<OutboxEntry> assembleSendable(List<OutboxEntry> rows, List<Failure> fatal) {
+        List<OutboxEntry> sendable = new ArrayList<>(rows.size());
         for (OutboxEntry row : rows) {
             try {
                 MessageEnvelope<Object> envelope = factory.assemble(row);
                 String value = EnvelopeCodec.write(envelope);
-                if (value.getBytes(StandardCharsets.UTF_8).length > maxMessageBytes) {
+                if (Texts.utf8Length(value) > maxMessageBytes) {
                     fatal.add(new Failure(row, "消息超过 " + maxMessageBytes + " 字节"));
                     continue;
                 }
@@ -94,10 +118,14 @@ public class MessageDispatcher {
                 row.setEncodedValue(value);
                 sendable.add(row);
             } catch (RuntimeException e) {
-                fatal.add(new Failure(row, brief(e)));
+                fatal.add(new Failure(row, Texts.errorSummary(e)));
             }
         }
+        return sendable;
+    }
 
+    /** 异步提交整批并 flush；同步失败后不再提交后续行，保留错误供结果归类。 */
+    private SyncSubmit submitAsync(List<OutboxEntry> sendable, Runnable onWait) {
         Producer<String, String> producer = producer();
         List<Future<RecordMetadata>> futures = new ArrayList<>(sendable.size());
         RuntimeException syncError = null;
@@ -128,17 +156,21 @@ public class MessageDispatcher {
                 syncError = e;
             }
         }
+        return new SyncSubmit(futures, syncError);
+    }
 
-        List<Long> sent = new ArrayList<>();
-        List<Failure> retryable = new ArrayList<>();
+    /** 逐条等待 Kafka 确认，按错误可重试性归类。 */
+    private void collectOutcomes(List<OutboxEntry> sendable, SyncSubmit submit, Runnable onWait,
+                                 List<Long> sent, List<Failure> retryable, List<Failure> fatal) {
         for (int i = 0; i < sendable.size(); i++) {
             OutboxEntry row = sendable.get(i);
-            Future<RecordMetadata> future = futures.get(i);
+            Future<RecordMetadata> future = submit.futures().get(i);
             if (future == null) {
-                if (syncError != null && !isFatal(syncError)) {
-                    retryable.add(new Failure(row, brief(syncError)));
+                if (submit.syncError() != null && !isFatal(submit.syncError())) {
+                    retryable.add(new Failure(row, Texts.errorSummary(submit.syncError())));
                 } else {
-                    fatal.add(new Failure(row, syncError == null ? "发送未提交" : brief(syncError)));
+                    fatal.add(new Failure(row, submit.syncError() == null
+                            ? "发送未提交" : Texts.errorSummary(submit.syncError())));
                 }
                 continue;
             }
@@ -147,34 +179,32 @@ public class MessageDispatcher {
                 sent.add(row.getId());
             } catch (ExecutionException e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
-                if (isFatal(cause)) {
-                    fatal.add(new Failure(row, brief(cause)));
-                } else {
-                    retryable.add(new Failure(row, brief(cause)));
-                }
+                (isFatal(cause) ? fatal : retryable).add(new Failure(row, Texts.errorSummary(cause)));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 retryable.add(new Failure(row, "投递线程被中断"));
-            } catch (java.util.concurrent.TimeoutException e) {
+            } catch (TimeoutException e) {
                 retryable.add(new Failure(row, "等待 Kafka 确认超时"));
             }
         }
-        return new SendOutcome(sent, retryable, fatal);
+    }
+
+    private record SyncSubmit(List<Future<RecordMetadata>> futures, RuntimeException syncError) {
     }
 
     private static void waitFor(Future<RecordMetadata> future, Runnable onWait)
-            throws InterruptedException, ExecutionException, java.util.concurrent.TimeoutException {
+            throws InterruptedException, ExecutionException, TimeoutException {
         if (onWait == null) {
-            future.get(WAIT_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            future.get(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             return;
         }
-        long deadline = System.nanoTime() + WAIT_TIMEOUT_MS * 1_000_000L;
+        long deadline = System.nanoTime() + WAIT_TIMEOUT_MS * NANOS_PER_MILLI;
         while (true) {
             onWait.run();
             try {
-                future.get(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+                future.get(POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
                 return;
-            } catch (java.util.concurrent.TimeoutException ignored) {
+            } catch (TimeoutException ignored) {
                 // 发送未完成，继续等待并给续租机会；超过总时限后由调用方归类为可重试。
                 if (System.nanoTime() >= deadline) {
                     throw ignored;
@@ -187,10 +217,5 @@ public class MessageDispatcher {
         return e instanceof RecordTooLargeException || e instanceof SerializationException
                 || e instanceof IllegalArgumentException || e instanceof UnknownTopicOrPartitionException
                 || e instanceof InvalidTopicException || e instanceof TopicAuthorizationException;
-    }
-
-    private static String brief(Throwable e) {
-        String text = e.getClass().getSimpleName() + ": " + e.getMessage();
-        return text.length() > ERROR_MAX_LENGTH ? text.substring(0, ERROR_MAX_LENGTH) : text;
     }
 }

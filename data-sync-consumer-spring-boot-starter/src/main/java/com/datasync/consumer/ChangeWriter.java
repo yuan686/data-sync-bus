@@ -1,4 +1,4 @@
-package com.datasync.consumer.internal;
+package com.datasync.consumer;
 
 import com.datasync.consumer.Change;
 

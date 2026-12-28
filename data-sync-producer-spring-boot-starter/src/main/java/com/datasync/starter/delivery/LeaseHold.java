@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 final class LeaseHold {
 
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+
     private final RelayStateService state;
     private final List<Long> ids;
     private final String token;
@@ -40,11 +42,11 @@ final class LeaseHold {
             return;
         }
         long now = System.nanoTime();
-        if (now - lastRenewNanos.get() > renewStaleMs * 1_000_000L) {
+        if (now - lastRenewNanos.get() > renewStaleMs * NANOS_PER_MILLI) {
             lose("超过 renewStaleMs 未续租成功");
             return;
         }
-        if (now - lastAttemptNanos.get() < renewIntervalMs * 1_000_000L) {
+        if (now - lastAttemptNanos.get() < renewIntervalMs * NANOS_PER_MILLI) {
             return;
         }
         lastAttemptNanos.set(now);
@@ -58,7 +60,7 @@ final class LeaseHold {
 
     boolean stillHeld() {
         renewIfDue();
-        if (held.get() && System.nanoTime() - lastRenewNanos.get() > renewStaleMs * 1_000_000L) {
+        if (held.get() && System.nanoTime() - lastRenewNanos.get() > renewStaleMs * NANOS_PER_MILLI) {
             lose("回写前超过 renewStaleMs 未续租成功");
         }
         return held.get();

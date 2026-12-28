@@ -26,6 +26,9 @@ public class DeliveryMonitor {
         this.domain = properties.getDomain();
     }
 
+    /**
+     * 检查待投递堆积与死信并输出可检索的总线告警
+     */
     public void check() {
         long pending;
         Long lag;

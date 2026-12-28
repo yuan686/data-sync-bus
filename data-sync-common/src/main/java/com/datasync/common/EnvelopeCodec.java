@@ -1,6 +1,7 @@
 package com.datasync.common;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,7 +36,7 @@ public final class EnvelopeCodec {
      * 把信封序列化为 Kafka 消息体。
      *
      * @param envelope 待发送信封，调用方保证非空
-     * @return JSON 文本
+     * @return 信封 JSON 文本
      * @throws IllegalArgumentException 序列化失败
      */
     public static String write(MessageEnvelope<?> envelope) {
@@ -73,6 +74,18 @@ public final class EnvelopeCodec {
     }
 
     /**
+     * 构造 DELETE 等场景使用的空快照对象。
+     *
+     * @param payloadType 快照类型
+     * @param <P>         快照类型
+     * @return 空对象快照
+     * @throws IllegalArgumentException 空对象无法解析为目标类型
+     */
+    public static <P> P readEmptyPayload(Class<P> payloadType) {
+        return readPayload(BusConstants.EMPTY_OBJECT_JSON, payloadType);
+    }
+
+    /**
      * 把 outbox / 死信中的 {@code payload_json} 反序列化为快照。
      * 本方法只做内存转换。ID 模式须先由生产端 relay 回查并把完整快照写回 {@code payload_json}。
      *
@@ -88,6 +101,26 @@ public final class EnvelopeCodec {
         }
         try {
             return MAPPER.readValue(json, payloadType);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("快照解析失败", e);
+        }
+    }
+
+    /**
+     * 按泛型类型解析 outbox 中的 {@code payload_json}，供列表等非对象载荷使用。
+     *
+     * @param json 快照 JSON；为空时返回 {@code null}
+     * @param type 目标类型
+     * @param <T>  目标类型
+     * @return 解析结果
+     * @throws IllegalArgumentException JSON 无法解析
+     */
+    public static <T> T readPayload(String json, TypeReference<T> type) {
+        if (json == null) {
+            return null;
+        }
+        try {
+            return MAPPER.readValue(json, type);
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("快照解析失败", e);
         }

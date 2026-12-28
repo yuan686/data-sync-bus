@@ -1,5 +1,8 @@
 package com.datasync.notification;
 
+import com.datasync.common.BusConstants;
+import com.datasync.common.Validations;
+
 import java.util.Objects;
 
 /**
@@ -12,15 +15,20 @@ import java.util.Objects;
  */
 public record NotificationAction(String key, String channel, String orderingKey, Object payload) {
 
+    /** 渠道名长度上限，需与 bus_notification_intent.channel 列宽一致。 */
+    public static final int MAX_CHANNEL_LENGTH = 64;
+    private static final int MAX_KEY_LENGTH = BusConstants.MAX_NAME_LENGTH;
+    private static final int MAX_ORDERING_KEY_LENGTH = BusConstants.MAX_NAME_LENGTH;
+
     public NotificationAction {
-        requireText(key, "key", 128);
-        requireText(channel, "channel", 64);
+        Validations.text(key, "key", MAX_KEY_LENGTH);
+        Validations.text(channel, "channel", MAX_CHANNEL_LENGTH);
         Objects.requireNonNull(payload, "payload");
         if (orderingKey != null) {
             if (orderingKey.isBlank()) {
                 orderingKey = null;
-            } else if (orderingKey.length() > 128) {
-                throw new IllegalArgumentException("orderingKey 长度不能超过 128");
+            } else if (orderingKey.length() > MAX_ORDERING_KEY_LENGTH) {
+                throw new IllegalArgumentException("orderingKey 长度不能超过 " + MAX_ORDERING_KEY_LENGTH);
             }
         }
     }
@@ -33,12 +41,5 @@ public record NotificationAction(String key, String channel, String orderingKey,
      */
     public static NotificationAction of(String key, String channel, Object payload) {
         return new NotificationAction(key, channel, null, payload);
-    }
-
-    private static void requireText(String value, String field, int maxLength) {
-        Objects.requireNonNull(value, field);
-        if (value.isBlank() || value.length() > maxLength) {
-            throw new IllegalArgumentException(field + " 不能为空且长度不能超过 " + maxLength);
-        }
     }
 }

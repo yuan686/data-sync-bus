@@ -30,7 +30,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.env.Environment;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.StringUtils;
 
 import java.time.ZoneId;
 import java.util.LinkedHashSet;
@@ -102,16 +101,15 @@ public class DomainComponentsFactory {
         if (dataDomain == null) {
             throw new IllegalStateException("bus.domains 包含 " + domain + "，但没有对应的 DataDomain");
         }
-        String producerName = StringUtils.hasText(properties.getProducer())
-                ? properties.getProducer() : environment.getProperty("spring.application.name", "unknown");
+        String producerName = properties.producerName(environment);
 
         SyncProperties.Publisher publisher = view.getPublisher();
         DeliveryMetrics metrics = new DeliveryMetrics(meters.getIfAvailable(), view.getMetricsPrefix(), domain);
         BackoffPolicy backoff = new BackoffPolicy(publisher.getBaseBackoffMs(), publisher.getMaxBackoffMs(),
                 publisher.getJitterRatio());
         RelayStateService state = new RelayStateService(outboxStore, deadLetterMapper, ids, tx);
-        EnvelopeFactory envelopeFactory = new EnvelopeFactory(domain, producerName,
-                ZoneId.of(view.getRepublish().getZone()));
+        ZoneId zone = ZoneId.of(view.getRepublish().getZone());
+        EnvelopeFactory envelopeFactory = new EnvelopeFactory(domain, producerName, zone);
         MessageDispatcher dispatcher = new MessageDispatcher(producers::getIfAvailable, view.topic(domain),
                 envelopeFactory, publisher.getMaxMessageBytes());
         IdSnapshotHydrator hydrator = new IdSnapshotHydrator(domain, payloadMode, dataDomain);
@@ -125,8 +123,7 @@ public class DomainComponentsFactory {
         BackfillPageWriter pageWriter = new BackfillPageWriter(outboxWriter, republishMapper, overrides, view, tx);
         BackfillExecutor executor = new BackfillExecutor(view, client, republishMapper, dataDomain, outboxStore,
                 pageWriter, overrides, ids);
-        RepublishService republish = new RepublishService(republishMapper, dataDomain, ids, domain,
-                ZoneId.of(view.getRepublish().getZone()));
+        RepublishService republish = new RepublishService(republishMapper, dataDomain, ids, domain, zone);
         OutboxCleaner cleaner = new OutboxCleaner(view, client, outboxStore, deadLetterMapper, republishMapper);
         return new DomainComponents(domain, dataDomain, notification, recorder, worker, monitor, executor, cleaner,
                 republish, outboxStore, shardCount);

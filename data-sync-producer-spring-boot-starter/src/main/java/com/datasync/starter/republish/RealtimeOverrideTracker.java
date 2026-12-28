@@ -22,6 +22,11 @@ public class RealtimeOverrideTracker {
 
     private final Map<String, LinkedHashMap<Long, Long>> byDomain = new ConcurrentHashMap<>();
 
+    /**
+     * 标记已被实时变更覆盖的聚合主键
+     * @param domain 数据域名称
+     * @param aggregateIds 聚合主键集合
+     */
     public void mark(String domain, Collection<Long> aggregateIds) {
         LinkedHashMap<Long, Long> marks = byDomain.computeIfAbsent(domain, k -> new LinkedHashMap<>());
         long now = System.currentTimeMillis();
@@ -50,6 +55,10 @@ public class RealtimeOverrideTracker {
         }
     }
 
+    /**
+     * 清理指定数据域的实时覆盖标记
+     * @param domain 数据域名称
+     */
     public void clear(String domain) {
         byDomain.remove(domain);
     }

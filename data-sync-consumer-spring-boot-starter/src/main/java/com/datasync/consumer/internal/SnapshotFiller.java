@@ -1,11 +1,12 @@
 package com.datasync.consumer.internal;
 
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
 import com.datasync.common.PayloadMode;
 import com.datasync.consumer.Change;
 import com.datasync.consumer.SnapshotLoader;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,8 +22,6 @@ import java.util.function.Function;
  */
 public final class SnapshotFiller<P> {
 
-    private static final int CHUNK = 500;
-
     private final PayloadMode mode;
     private final SnapshotLoader<P> loader;
     private final Function<P, Integer> deletedFlag;
@@ -33,6 +32,10 @@ public final class SnapshotFiller<P> {
         this.deletedFlag = deletedFlag;
     }
 
+    /**
+     * 按快照加载器补齐批次中缺失的完整业务快照
+     * @param changes 变更列表
+     */
     public List<Change<P>> fill(List<Change<P>> changes) {
         if (!mode.idMode() || changes.isEmpty()) {
             for (Change<P> change : changes) {
@@ -60,14 +63,13 @@ public final class SnapshotFiller<P> {
 
     private Map<Long, P> loadAll(List<Long> ids) {
         Map<Long, P> loaded = new LinkedHashMap<>();
-        for (int from = 0; from < ids.size(); from += CHUNK) {
-            Collection<Long> chunk = ids.subList(from, Math.min(from + CHUNK, ids.size()));
+        Batches.forEachChunk(ids, BusConstants.CHUNK_SIZE, chunk -> {
             Map<Long, P> part = loader.load(chunk);
             if (part == null) {
                 throw new IllegalStateException("SnapshotLoader 返回 null");
             }
             loaded.putAll(part);
-        }
+        });
         return loaded;
     }
 

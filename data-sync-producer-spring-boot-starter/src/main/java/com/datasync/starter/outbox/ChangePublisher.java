@@ -1,15 +1,20 @@
 package com.datasync.starter.outbox;
 
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
 import com.datasync.common.DomainKey;
 import com.datasync.common.Operation;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.domain.DomainRegistry;
+import com.datasync.starter.domain.DomainSnapshots;
 import com.datasync.starter.support.BusinessException;
+import com.datasync.starter.support.BusinessValidations;
+import com.datasync.starter.support.Transactions;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
 /**
  * 按主键发布变更的主 API：在当前业务事务内登记变更，提交前锁版本并写 outbox。
@@ -32,7 +37,7 @@ import java.util.Objects;
 public class ChangePublisher {
 
     /** 每批最多处理 500 个主键，限制单次查询和写入的数据量。 */
-    private static final int CHUNK = 500;
+    private static final int CHUNK = BusConstants.CHUNK_SIZE;
 
     private final DomainRegistry registry;
 
@@ -62,20 +67,16 @@ public class ChangePublisher {
         if (!recorder.isEnabled() || ids == null || ids.isEmpty()) {
             return;
         }
-        ChangeRecorder.requireTransaction();
+        Transactions.requireActive();
         List<List<Long>> batches = chunks(ids);
         if (recorder.idMode()) {
             batches.forEach(chunk -> recorder.recordReload(tenantId, chunk, op));
             return;
         }
-        DataDomain<?> dataDomain = registry.dataDomain(key.name());
+        DataDomain<?> dataDomain = DomainSnapshots.requireDataDomain(key.name(), registry.dataDomain(key.name()));
         for (List<Long> chunk : batches) {
-            java.util.Map<Long, ?> loaded = dataDomain.loadSnapshot(chunk);
-            List<Long> missing = chunk.stream().filter(id -> loaded.get(id) == null).toList();
-            if (!missing.isEmpty()) {
-                throw new BusinessException("数据域 " + key.name() + " 未查到主键 " + missing + " 的快照，"
-                        + "请确认业务数据已写入且快照查询能读到这些记录");
-            }
+            Map<Long, ?> loaded = dataDomain.loadSnapshot(chunk);
+            DomainSnapshots.requirePresent(key.name(), loaded, chunk);
             recorder.recordReload(tenantId, chunk, op);
         }
     }
@@ -94,7 +95,7 @@ public class ChangePublisher {
         if (!recorder.isEnabled() || ids == null || ids.isEmpty()) {
             return;
         }
-        ChangeRecorder.requireTransaction();
+        Transactions.requireActive();
         for (List<Long> chunk : chunks(ids)) {
             recorder.recordReload(tenantId, chunk, Operation.DELETE);
         }
@@ -102,14 +103,10 @@ public class ChangePublisher {
 
     /** 去重并按主键升序分批，让并发事务以相同顺序锁版本行，减少死锁。 */
     private static List<List<Long>> chunks(Collection<Long> ids) {
-        if (ids.stream().anyMatch(Objects::isNull)) {
-            throw new BusinessException("聚合主键不能为空，请检查传入的主键列表");
-        }
-        List<Long> sorted = ids.stream().distinct().sorted().toList();
+        BusinessValidations.requireNoNullElements(ids, "聚合主键不能为空，请检查传入的主键列表");
+        List<Long> sorted = Batches.sortedDistinct(ids);
         List<List<Long>> chunks = new ArrayList<>();
-        for (int from = 0; from < sorted.size(); from += CHUNK) {
-            chunks.add(sorted.subList(from, Math.min(from + CHUNK, sorted.size())));
-        }
+        Batches.forEachChunk(sorted, CHUNK, chunks::add);
         return chunks;
     }
 }

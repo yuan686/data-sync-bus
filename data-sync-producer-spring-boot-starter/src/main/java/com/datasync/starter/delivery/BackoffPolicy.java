@@ -1,5 +1,7 @@
 package com.datasync.starter.delivery;
 
+import com.datasync.common.Backoffs;
+
 import java.util.function.DoubleSupplier;
 
 /**
@@ -29,13 +31,7 @@ public class BackoffPolicy {
 
     /** @param attempts 已失败次数（≥1） @return 不得早于下次尝试的毫秒数 */
     public long delayMs(int attempts) {
-        int exponent = Math.max(0, Math.min(attempts - 1, 30));
-        long raw;
-        try {
-            raw = Math.min(Math.multiplyExact(baseMs, 1L << exponent), maxMs);
-        } catch (ArithmeticException overflow) {
-            raw = maxMs;
-        }
+        long raw = Backoffs.exponentialMs(baseMs, maxMs, attempts);
         long delta = (long) (raw * jitterRatio * jitter.getAsDouble());
         return Math.max(0, raw + delta);
     }

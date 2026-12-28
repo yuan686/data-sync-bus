@@ -1,5 +1,6 @@
 package com.datasync.common.republish;
 
+import com.datasync.common.BusConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -19,7 +20,7 @@ import java.util.List;
 public class RepublishRequest {
 
     /** 范围主键，最多 500 个；为空表示当前租户全部范围。租户级数据域不支持非空范围。 */
-    @Size(max = 500)
+    @Size(max = BusConstants.MAX_SCOPE_IDS)
     @Schema(description = "范围主键列表，为空表示当前租户全部范围")
     private List<Long> scopeIds;
 

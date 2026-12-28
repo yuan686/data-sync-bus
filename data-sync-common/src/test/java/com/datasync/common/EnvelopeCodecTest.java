@@ -56,4 +56,9 @@ class EnvelopeCodecTest {
         assertEquals(Operation.SNAPSHOT, Operation.of("snapshot"));
         assertEquals("SNAPSHOT", Operation.SNAPSHOT.value());
     }
+
+    @Test
+    void emptyPayloadReadsAsEmptyObject() {
+        assertEquals(Map.of(), EnvelopeCodec.readEmptyPayload(Map.class));
+    }
 }

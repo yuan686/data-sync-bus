@@ -2,7 +2,9 @@ package com.datasync.starter.republish;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.datasync.common.BusConstants;
 import com.datasync.common.ChangeSource;
+import com.datasync.common.Texts;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.entity.RepublishBatch;
@@ -28,7 +30,9 @@ import java.util.UUID;
 @Slf4j
 public class BackfillExecutor {
 
-    private static final int ERROR_MAX_LENGTH = 500;
+    private static final long MILLIS_PER_SECOND = 1000L;
+    private static final List<String> TRIGGER_PRIORITY =
+            List.of(RepublishBatch.TRIGGER_MANUAL, RepublishBatch.TRIGGER_SCHEDULED);
 
     private final SyncProperties.Republish config;
     private final String domain;
@@ -73,29 +77,14 @@ public class BackfillExecutor {
             return;
         }
         try {
-            Long unfinished = batchMapper.selectCount(new LambdaQueryWrapper<RepublishBatch>()
-                    .eq(RepublishBatch::getDomain, domain)
-                    .eq(RepublishBatch::getTriggerType, RepublishBatch.TRIGGER_SCHEDULED)
-                    .eq(RepublishBatch::getIsDeleted, 0)
-                    .in(RepublishBatch::getStatus, BatchStatus.WAITING.code(), BatchStatus.RUNNING.code(),
-                            BatchStatus.PAUSED.code()));
-            if (unfinished != null && unfinished > 0) {
-                return;
-            }
-            Long recent = batchMapper.selectCount(new LambdaQueryWrapper<RepublishBatch>()
-                    .eq(RepublishBatch::getDomain, domain)
-                    .eq(RepublishBatch::getTriggerType, RepublishBatch.TRIGGER_SCHEDULED)
-                    .eq(RepublishBatch::getIsDeleted, 0)
-                    .eq(RepublishBatch::getStatus, BatchStatus.DONE.code())
-                    .ge(RepublishBatch::getFinishedTime, LocalDateTime.now(clock).minusDays(config.getIntervalDays())));
-            if (recent != null && recent > 0) {
+            if (hasUnfinishedScheduled() || hasRecentScheduled()) {
                 return;
             }
             RepublishBatch batch = new RepublishBatch();
             batch.setId(ids.nextId());
             batch.setDomain(domain);
             batch.setTriggerType(RepublishBatch.TRIGGER_SCHEDULED);
-            batch.setNightOnly(1);
+            batch.setNightOnly(RepublishBatch.NIGHT_ONLY_TRUE);
             batch.setStatus(BatchStatus.WAITING.code());
             batch.setSnapshotId(UUID.randomUUID().toString());
             batch.setWatermarkStart(LocalDateTime.now(clock));
@@ -111,6 +100,29 @@ public class BackfillExecutor {
                 lock.unlock();
             }
         }
+    }
+
+    /** 同一域仍有未完成的定期批次时不重复建批。 */
+    private boolean hasUnfinishedScheduled() {
+        Long unfinished = batchMapper.selectCount(scheduledQuery()
+                .in(RepublishBatch::getStatus, BatchStatus.WAITING.code(), BatchStatus.RUNNING.code(),
+                        BatchStatus.PAUSED.code()));
+        return unfinished != null && unfinished > 0;
+    }
+
+    /** 距上一轮定期回填完成不足间隔天数时不建批。 */
+    private boolean hasRecentScheduled() {
+        Long recent = batchMapper.selectCount(scheduledQuery()
+                .eq(RepublishBatch::getStatus, BatchStatus.DONE.code())
+                .ge(RepublishBatch::getFinishedTime, LocalDateTime.now(clock).minusDays(config.getIntervalDays())));
+        return recent != null && recent > 0;
+    }
+
+    private LambdaQueryWrapper<RepublishBatch> scheduledQuery() {
+        return new LambdaQueryWrapper<RepublishBatch>()
+                .eq(RepublishBatch::getDomain, domain)
+                .eq(RepublishBatch::getTriggerType, RepublishBatch.TRIGGER_SCHEDULED)
+                .eq(RepublishBatch::getIsDeleted, BusConstants.NOT_DELETED);
     }
 
     /** 执行一个时间片；调度由装配层触发，本类不带调度注解。 */
@@ -163,7 +175,8 @@ public class BackfillExecutor {
                 overrides.clear(domain);
             }
             if (result.written() > 0) {
-                long wait = result.written() * 1000L / config.getRatePerSecond() - (System.currentTimeMillis() - start);
+                long wait = result.written() * MILLIS_PER_SECOND / config.getRatePerSecond()
+                        - (System.currentTimeMillis() - start);
                 if (wait > 0) {
                     Thread.sleep(wait);
                 }
@@ -177,14 +190,14 @@ public class BackfillExecutor {
     /** 手动批次优先，同类按创建先后；窗口外只取不限夜间的批次。 */
     private RepublishBatch pick(boolean inWindow) {
         RepublishBatch picked = null;
-        for (String trigger : List.of(RepublishBatch.TRIGGER_MANUAL, RepublishBatch.TRIGGER_SCHEDULED)) {
+        for (String trigger : TRIGGER_PRIORITY) {
             picked = batchMapper.selectOne(new LambdaQueryWrapper<RepublishBatch>()
                     .eq(RepublishBatch::getDomain, domain)
-                    .eq(RepublishBatch::getIsDeleted, 0)
+                    .eq(RepublishBatch::getIsDeleted, BusConstants.NOT_DELETED)
                     .eq(RepublishBatch::getTriggerType, trigger)
                     .in(RepublishBatch::getStatus, BatchStatus.WAITING.code(), BatchStatus.RUNNING.code(),
                             BatchStatus.PAUSED.code())
-                    .eq(!inWindow, RepublishBatch::getNightOnly, 0)
+                    .eq(!inWindow, RepublishBatch::getNightOnly, RepublishBatch.NIGHT_ONLY_FALSE)
                     .orderByAsc(RepublishBatch::getId)
                     .last("LIMIT 1"));
             if (picked != null) {
@@ -201,16 +214,13 @@ public class BackfillExecutor {
         batchMapper.update(null, new LambdaUpdateWrapper<RepublishBatch>()
                 .eq(RepublishBatch::getDomain, domain)
                 .eq(RepublishBatch::getStatus, BatchStatus.RUNNING.code())
-                .eq(RepublishBatch::getNightOnly, 1)
+                .eq(RepublishBatch::getNightOnly, RepublishBatch.NIGHT_ONLY_TRUE)
                 .set(RepublishBatch::getStatus, BatchStatus.PAUSED.code()));
     }
 
     private void onFailure(RepublishBatch batch, RuntimeException e) {
         int failCount = (batch.getFailCount() == null ? 0 : batch.getFailCount()) + 1;
-        String error = e.getClass().getSimpleName() + ": " + e.getMessage();
-        if (error.length() > ERROR_MAX_LENGTH) {
-            error = error.substring(0, ERROR_MAX_LENGTH);
-        }
+        String error = Texts.errorSummary(e);
         boolean failed = failCount >= config.getMaxFailCount();
         try {
             batchMapper.recordFailure(batch.getId(), failCount, error, failed ? BatchStatus.FAILED.code() : null);

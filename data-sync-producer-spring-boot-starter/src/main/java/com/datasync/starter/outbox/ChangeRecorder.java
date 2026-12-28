@@ -1,22 +1,26 @@
 package com.datasync.starter.outbox;
 
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
 import com.datasync.common.ChangeSource;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.Operation;
 import com.datasync.common.PayloadMode;
+import com.datasync.common.Texts;
 import com.datasync.starter.domain.DataDomain;
+import com.datasync.starter.domain.DomainSnapshots;
 import com.datasync.starter.support.BusinessException;
-import org.slf4j.MDC;
+import com.datasync.starter.support.BusinessValidations;
+import com.datasync.starter.support.TraceContext;
+import com.datasync.starter.support.Transactions;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -110,11 +114,11 @@ public class ChangeRecorder {
         if (writer == null) {
             return;
         }
-        require(tenantId, "tenantId");
-        require(aggregateId, "aggregateId");
-        require(op, "op");
-        require(snapshot, "snapshot");
-        requireTransaction();
+        BusinessValidations.requireField(tenantId, "租户 ID");
+        BusinessValidations.requireField(aggregateId, "聚合主键");
+        BusinessValidations.requireField(op, "操作类型");
+        BusinessValidations.requireField(snapshot, "数据快照");
+        Transactions.requireActive();
         encode(snapshot);
         enqueue(tenantId, aggregateId, op, snapshot, null, false);
     }
@@ -134,11 +138,11 @@ public class ChangeRecorder {
         if (writer == null) {
             return;
         }
-        require(loader, "loader");
-        require(aggregateId, "aggregateId");
-        require(tenantId, "tenantId");
-        require(op, "op");
-        requireTransaction();
+        BusinessValidations.requireField(loader, "loader");
+        BusinessValidations.requireField(aggregateId, "聚合主键");
+        BusinessValidations.requireField(tenantId, "租户 ID");
+        BusinessValidations.requireField(op, "操作类型");
+        Transactions.requireActive();
         enqueue(tenantId, aggregateId, op, null, loader, false);
     }
 
@@ -156,15 +160,13 @@ public class ChangeRecorder {
         if (writer == null || snapshots == null || snapshots.isEmpty()) {
             return;
         }
-        require(tenantId, "tenantId");
-        require(op, "op");
-        if (snapshots.keySet().stream().anyMatch(Objects::isNull)) {
-            throw new BusinessException("聚合主键不能为空，请检查快照 Map 的键");
-        }
-        requireTransaction();
+        BusinessValidations.requireField(tenantId, "租户 ID");
+        BusinessValidations.requireField(op, "操作类型");
+        BusinessValidations.requireNoNullElements(snapshots.keySet(), "聚合主键不能为空，请检查快照 Map 的键");
+        Transactions.requireActive();
         snapshots.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
-            require(entry.getKey(), "aggregateId");
-            require(entry.getValue(), "snapshot");
+            BusinessValidations.requireField(entry.getKey(), "聚合主键");
+            BusinessValidations.requireField(entry.getValue(), "数据快照");
             encode(entry.getValue());
             enqueue(tenantId, entry.getKey(), op, entry.getValue(), null, false);
         });
@@ -184,19 +186,12 @@ public class ChangeRecorder {
         if (writer == null || ids == null || ids.isEmpty()) {
             return;
         }
-        require(tenantId, "tenantId");
-        require(op, "op");
-        if (ids.stream().anyMatch(Objects::isNull)) {
-            throw new BusinessException("聚合主键不能为空，请检查传入的主键列表");
-        }
-        requireTransaction();
-        ids.stream().distinct().sorted().forEach(id -> enqueue(tenantId, id, op, null, null, true));
-    }
-
-    static void requireTransaction() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.isSynchronizationActive()) {
-            throw new IllegalStateException("写 outbox 必须处于真实事务内，请确保业务行与 outbox 在同一事务中提交");
+        BusinessValidations.requireField(tenantId, "租户 ID");
+        BusinessValidations.requireField(op, "操作类型");
+        BusinessValidations.requireNoNullElements(ids, "聚合主键不能为空，请检查传入的主键列表");
+        Transactions.requireActive();
+        for (Long id : Batches.sortedDistinct(ids)) {
+            enqueue(tenantId, id, op, null, null, true);
         }
     }
 
@@ -251,7 +246,7 @@ public class ChangeRecorder {
                     .put(id, new OutboxWrite(op, payloadOf(id, op, pending, loaded)));
         }
         byTenant.forEach((tenantId, items) ->
-                writer.write(domain, tenantId, items, ChangeSource.CHANGE, traceId()));
+                writer.write(domain, tenantId, items, ChangeSource.CHANGE, TraceContext.traceId()));
         buffer.pending.clear();
     }
 
@@ -273,29 +268,24 @@ public class ChangeRecorder {
             }
         }
         Map<Long, Object> loaded = new LinkedHashMap<>();
-        for (Long id : loaderIds) {
-            Object snapshot = buffer.pending.get(id).loader.apply(id);
-            if (snapshot == null) {
-                throw new BusinessException("数据域 " + domain + " 未查到主键 [" + id + "] 的快照，"
-                        + "请确认业务数据已写入且快照查询能读到该记录");
+        // loader 是接入方按单主键提供的只读回调，签名无法一次传入多个主键，故只能逐条读取；
+        // 已按 OUTBOX 版本分批上限切块，并仅收集非 DELETE 且需要 loader 的主键来减少往返与结果集。
+        Batches.forEachChunk(loaderIds, BusConstants.CHUNK_SIZE, chunk -> {
+            for (Long id : chunk) {
+                Object snapshot = buffer.pending.get(id).loader.apply(id);
+                if (snapshot == null) {
+                    throw new BusinessException(DomainSnapshots.missingMessage(domain, List.of(id)));
+                }
+                loaded.put(id, snapshot);
             }
-            loaded.put(id, snapshot);
-        }
+        });
         if (reloadIds.isEmpty()) {
             return loaded;
         }
-        if (dataDomain == null) {
-            throw new IllegalStateException("数据域 " + domain + " 没有对应的 DataDomain，不能按主键发布");
-        }
-        for (int from = 0; from < reloadIds.size(); from += OutboxWriter.VERSION_CHUNK) {
-            List<Long> chunk = reloadIds.subList(from, Math.min(from + OutboxWriter.VERSION_CHUNK, reloadIds.size()));
-            loaded.putAll(dataDomain.loadSnapshot(chunk));
-        }
-        List<Long> missing = reloadIds.stream().filter(id -> loaded.get(id) == null).toList();
-        if (!missing.isEmpty()) {
-            throw new BusinessException("数据域 " + domain + " 未查到主键 " + missing + " 的快照，"
-                    + "请确认业务数据已写入且快照查询能读到这些记录");
-        }
+        DataDomain<?> domainReader = DomainSnapshots.requireDataDomain(domain, dataDomain);
+        Batches.forEachChunk(reloadIds, BusConstants.CHUNK_SIZE,
+                chunk -> loaded.putAll(domainReader.loadSnapshot(chunk)));
+        DomainSnapshots.requirePresent(domain, loaded, reloadIds);
         return loaded;
     }
 
@@ -304,10 +294,10 @@ public class ChangeRecorder {
             return encode(Map.of());
         }
         if (payloadMode.idMode()) {
-            return "{}";
+            return BusConstants.EMPTY_OBJECT_JSON;
         }
         Object snapshot = pending.reload || pending.loader != null ? loaded.get(id) : pending.snapshot;
-        require(snapshot, "snapshot");
+        BusinessValidations.requireField(snapshot, "数据快照");
         return encode(snapshot);
     }
 
@@ -318,35 +308,14 @@ public class ChangeRecorder {
         return ops.contains(Operation.CREATE) ? Operation.CREATE : Operation.UPDATE;
     }
 
-    private static void require(Object value, String field) {
-        if (value == null) {
-            throw new BusinessException(label(field) + " 不能为空");
-        }
-    }
-
-    private static String label(String field) {
-        return switch (field) {
-            case "tenantId" -> "租户 ID";
-            case "aggregateId" -> "聚合主键";
-            case "op" -> "操作类型";
-            case "snapshot" -> "数据快照";
-            default -> field;
-        };
-    }
-
     private String encode(Object snapshot) {
         String json = EnvelopeCodec.writePayload(snapshot);
-        int bytes = json.getBytes(StandardCharsets.UTF_8).length;
+        int bytes = Texts.utf8Length(json);
         if (bytes > maxMessageBytes) {
             throw new BusinessException("记录" + subject + "变更失败：快照 " + bytes
                     + " 字节，超过域上限 " + maxMessageBytes + " 字节");
         }
         return json;
-    }
-
-    private static String traceId() {
-        String trace = MDC.get("traceId");
-        return trace == null || trace.isBlank() ? null : trace;
     }
 
     private static final class Buffer {

@@ -1,7 +1,4 @@
-package com.datasync.consumer.internal;
-
-import com.datasync.consumer.Change;
-import com.datasync.consumer.SyncStatus;
+package com.datasync.consumer;
 
 import com.datasync.common.ChangeSource;
 import io.micrometer.core.instrument.Counter;
@@ -20,9 +17,17 @@ import java.util.List;
  */
 public final class SyncMeters {
 
+    private static final double[] LATENCY_PERCENTILES = {0.5, 0.95, 0.99};
+
     private SyncMeters() {
     }
 
+    /**
+     * 注册消费端 Micrometer 指标并绑定到指定追平状态
+     * @param registry 注册表或指标注册表
+     * @param prefix 配置前缀，用于错误提示
+     * @param status 追平状态
+     */
     public static SyncMetrics register(MeterRegistry registry, String prefix, SyncStatus status) {
         Gauge.builder(prefix + ".lag", status, SyncStatus::getLag)
                 .description("本实例分区未消费的消息条数之和，未知为 -1").register(registry);
@@ -34,9 +39,11 @@ public final class SyncMeters {
                 .description("是否因重试耗尽而暂停").register(registry);
         Timer latency = Timer.builder(prefix + ".e2e_latency")
                 .description("outbox 写入到下游表写入成功的时延")
-                .publishPercentiles(0.5, 0.95, 0.99).register(registry);
-        Counter change = Counter.builder(prefix + ".messages").tag("source", "CHANGE").register(registry);
-        Counter republish = Counter.builder(prefix + ".messages").tag("source", "REPUBLISH").register(registry);
+                .publishPercentiles(LATENCY_PERCENTILES).register(registry);
+        Counter change = Counter.builder(prefix + ".messages").tag("source", ChangeSource.CHANGE.name())
+                .register(registry);
+        Counter republish = Counter.builder(prefix + ".messages").tag("source", ChangeSource.REPUBLISH.name())
+                .register(registry);
         Counter retry = Counter.builder(prefix + ".retries")
                 .description("失败后仍继续尝试的次数").register(registry);
         Counter suspended = Counter.builder(prefix + ".suspensions")

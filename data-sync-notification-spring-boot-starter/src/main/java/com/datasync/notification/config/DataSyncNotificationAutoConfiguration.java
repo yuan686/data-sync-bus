@@ -1,5 +1,6 @@
 package com.datasync.notification.config;
 
+import com.datasync.common.BusConstants;
 import com.datasync.consumer.config.DataSyncConsumerProperties;
 import com.datasync.notification.NotificationRuntime;
 import com.datasync.notification.NotificationSender;
@@ -41,6 +42,16 @@ import java.util.List;
 @ConditionalOnBean(NotificationHandler.class)
 public class DataSyncNotificationAutoConfiguration {
 
+    private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
+    private static final int MIN_POLL_INTERVAL_MS = 10;
+    private static final int MIN_LEASE_MS = 1;
+
+    /**
+     * 创建通知运行时并装配通知消费与发送执行器
+     * @param properties 配置属性
+     * @param environment Spring 环境
+     * @param beans Spring BeanFactory
+     */
     @Bean
     @ConditionalOnMissingBean
     public NotificationRuntime notificationRuntime(
@@ -58,7 +69,7 @@ public class DataSyncNotificationAutoConfiguration {
         }
         NotificationInboxStore notificationStore = new NotificationInboxStore(dataSource);
         NotificationConsumers notificationConsumers = NotificationConsumerFactory.create(properties,
-                environment.getProperty("spring.application.name"), consumerProperties, notificationStore,
+                environment.getProperty(APPLICATION_NAME_PROPERTY), consumerProperties, notificationStore,
                 notificationHandlers, external, meters.getIfAvailable());
         if (!external) {
             return new NotificationRuntime(notificationConsumers, null, null);
@@ -82,26 +93,30 @@ public class DataSyncNotificationAutoConfiguration {
     }
 
     private static void validate(DataSyncNotificationProperties properties) {
+        String prefix = DataSyncNotificationProperties.PREFIX;
         DataSyncNotificationProperties.Dispatch dispatch = properties.getDispatch();
-        if (properties.getBatchSize() < 1 || properties.getBatchSize() > 1000) {
-            throw new IllegalStateException("data-sync.notification.batch-size 应在 1 到 1000 之间");
+        if (properties.getBatchSize() < 1 || properties.getBatchSize() > BusConstants.MAX_BATCH_SIZE) {
+            throw new IllegalStateException(prefix + ".batch-size 应在 1 到 " + BusConstants.MAX_BATCH_SIZE + " 之间");
         }
-        if (dispatch.getThreads() < 1 || dispatch.getThreads() > 64) {
-            throw new IllegalStateException("data-sync.notification.dispatch.threads 应在 1 到 64 之间");
+        if (dispatch.getThreads() < 1 || dispatch.getThreads() > BusConstants.MAX_CONCURRENCY) {
+            throw new IllegalStateException(prefix + ".dispatch.threads 应在 1 到 "
+                    + BusConstants.MAX_CONCURRENCY + " 之间");
         }
-        if (dispatch.getMaxAttempts() < 1 || dispatch.getMaxAttempts() > 100) {
-            throw new IllegalStateException("data-sync.notification.dispatch.max-attempts 应在 1 到 100 之间");
+        if (dispatch.getMaxAttempts() < 1 || dispatch.getMaxAttempts() > BusConstants.MAX_ATTEMPTS) {
+            throw new IllegalStateException(prefix + ".dispatch.max-attempts 应在 1 到 "
+                    + BusConstants.MAX_ATTEMPTS + " 之间");
         }
-        if (dispatch.getPollInterval() == null || dispatch.getPollInterval().toMillis() < 10) {
-            throw new IllegalStateException("data-sync.notification.dispatch.poll-interval 不得小于 10 毫秒");
+        if (dispatch.getPollInterval() == null || dispatch.getPollInterval().toMillis() < MIN_POLL_INTERVAL_MS) {
+            throw new IllegalStateException(prefix + ".dispatch.poll-interval 不得小于 " + MIN_POLL_INTERVAL_MS
+                    + " 毫秒");
         }
-        if (dispatch.getLease() == null || dispatch.getLease().toMillis() < 1) {
-            throw new IllegalStateException("data-sync.notification.dispatch.lease 不得小于 1 毫秒");
+        if (dispatch.getLease() == null || dispatch.getLease().toMillis() < MIN_LEASE_MS) {
+            throw new IllegalStateException(prefix + ".dispatch.lease 不得小于 " + MIN_LEASE_MS + " 毫秒");
         }
         if (dispatch.getRetryBaseDelay() == null || dispatch.getRetryBaseDelay().isNegative()
                 || dispatch.getRetryMaxDelay() == null
                 || dispatch.getRetryMaxDelay().compareTo(dispatch.getRetryBaseDelay()) < 0) {
-            throw new IllegalStateException("data-sync.notification.dispatch 的退避配置不合法");
+            throw new IllegalStateException(prefix + ".dispatch 的退避配置不合法");
         }
     }
 }

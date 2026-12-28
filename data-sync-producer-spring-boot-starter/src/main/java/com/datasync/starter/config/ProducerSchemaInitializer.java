@@ -1,17 +1,13 @@
 package com.datasync.starter.config;
 
+import com.datasync.common.SqlTexts;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.ArrayList;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * 生产端总线表：缺表则按 classpath 内 CREATE 脚本创建，已有表跳过。不修改已有表。
@@ -22,11 +18,22 @@ import java.util.stream.Collectors;
 @Slf4j
 public final class ProducerSchemaInitializer {
 
-    private static final List<String[]> TABLES = List.of(
-            new String[]{"002-bus-aggregate-version.sql", "bus_aggregate_version"},
-            new String[]{"001-bus-outbox.sql", "bus_outbox"},
-            new String[]{"004-bus-dead-letter.sql", "bus_dead_letter"},
-            new String[]{"005-bus-republish-batch.sql", "bus_republish_batch"});
+    private static final String SCRIPT_DIR = "META-INF/data-sync/";
+    private static final Pattern COLUMN_PATTERN = Pattern.compile("(?m)^\\s*`([a-z0-9_]+)`\\s+");
+    private static final String TABLE_QUERY =
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name = ?";
+    private static final String COLUMN_QUERY =
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?";
+    private static final String SCHEMA_QUERY = "SELECT DATABASE()";
+
+    private record TableSpec(String resource, String name) {
+    }
+
+    private static final List<TableSpec> TABLES = List.of(
+            new TableSpec(SCRIPT_DIR + "002-bus-aggregate-version.sql", "bus_aggregate_version"),
+            new TableSpec(SCRIPT_DIR + "001-bus-outbox.sql", "bus_outbox"),
+            new TableSpec(SCRIPT_DIR + "004-bus-dead-letter.sql", "bus_dead_letter"),
+            new TableSpec(SCRIPT_DIR + "005-bus-republish-batch.sql", "bus_republish_batch"));
 
     private ProducerSchemaInitializer() {
     }
@@ -38,8 +45,8 @@ public final class ProducerSchemaInitializer {
      * @throws IllegalStateException 未指定默认库，或已有表缺少当前版本需要的列
      */
     public static void update(JdbcTemplate jdbc) {
-        for (String[] table : TABLES) {
-            createIfMissing(jdbc, table[1], "META-INF/data-sync/" + table[0]);
+        for (TableSpec table : TABLES) {
+            createIfMissing(jdbc, table.name(), table.resource());
         }
         validate(jdbc);
     }
@@ -53,21 +60,16 @@ public final class ProducerSchemaInitializer {
     public static void validate(JdbcTemplate jdbc) {
         String schema = schema(jdbc);
         List<String> missing = new ArrayList<>();
-        for (String[] table : TABLES) {
-            String name = table[1];
-            List<String> existing = jdbc.queryForList(
-                    "SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
-                    String.class, schema, name);
-            if (existing.isEmpty()) {
-                missing.add("缺少表 " + name);
+        for (TableSpec table : TABLES) {
+            if (existingTables(jdbc, schema, table.name()).isEmpty()) {
+                missing.add("缺少表 " + table.name());
                 continue;
             }
-            List<String> actual = jdbc.queryForList(
-                    "SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?",
-                    String.class, schema, name).stream().map(value -> value.toLowerCase(Locale.ROOT)).toList();
-            for (String column : requiredColumns(load("META-INF/data-sync/" + table[0]))) {
+            List<String> actual = jdbc.queryForList(COLUMN_QUERY, String.class, schema, table.name()).stream()
+                    .map(value -> value.toLowerCase(Locale.ROOT)).toList();
+            for (String column : requiredColumns(SqlTexts.readClasspath(table.resource()))) {
                 if (!actual.contains(column)) {
-                    missing.add(name + "." + column);
+                    missing.add(table.name() + "." + column);
                 }
             }
         }
@@ -78,46 +80,34 @@ public final class ProducerSchemaInitializer {
     }
 
     private static List<String> requiredColumns(String sql) {
-        return Pattern.compile("(?m)^\\s*`([a-z0-9_]+)`\\s+").matcher(sql).results()
+        return COLUMN_PATTERN.matcher(sql).results()
                 .map(match -> match.group(1)).toList();
     }
 
     private static String schema(JdbcTemplate jdbc) {
-        String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
+        String schema = jdbc.queryForObject(SCHEMA_QUERY, String.class);
         if (schema == null || schema.isBlank()) {
             throw new IllegalStateException("检查生产端总线表需要 JDBC URL 指定默认数据库（SELECT DATABASE() 为空）");
         }
         return schema;
     }
 
-    private static void createIfMissing(JdbcTemplate jdbc, String table, String ddl) {
-        String schema = schema(jdbc);
-        List<String> existing = jdbc.queryForList(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
-                String.class, schema, table).stream().map(name -> name.toLowerCase(Locale.ROOT)).toList();
-        if (!existing.isEmpty()) {
-            return;
-        }
-        jdbc.execute("CREATE TABLE IF NOT EXISTS `" + table + "` " + definition(load(ddl), table, ddl));
-        log.info("表 {} 不存在，已按脚本 {} 创建", table, ddl);
+    private static List<String> existingTables(JdbcTemplate jdbc, String schema, String table) {
+        return jdbc.queryForList(TABLE_QUERY, String.class, schema, table).stream()
+                .map(name -> name.toLowerCase(Locale.ROOT)).toList();
     }
 
-    private static String load(String ddl) {
-        try {
-            return new ClassPathResource(ddl).getContentAsString(StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("读取建表脚本失败：" + ddl, e);
+    private static void createIfMissing(JdbcTemplate jdbc, String table, String resource) {
+        String schema = schema(jdbc);
+        if (!existingTables(jdbc, schema, table).isEmpty()) {
+            return;
         }
+        String sql = SqlTexts.readClasspath(resource);
+        jdbc.execute("CREATE TABLE IF NOT EXISTS `" + table + "` " + definition(sql, table, resource));
+        log.info("表 {} 不存在，已按脚本 {} 创建", table, resource);
     }
 
     static String definition(String sql, String defaultTable, String ddl) {
-        String text = sql.lines().filter(line -> !line.isBlank() && !line.trim().startsWith("--"))
-                .collect(Collectors.joining("\n"));
-        Matcher create = Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?`?" + Pattern.quote(defaultTable)
-                + "`?\\s*(\\(.*?\\n\\)[^;]*)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(text);
-        if (!create.find()) {
-            throw new IllegalStateException("脚本 " + ddl + " 里没有表 " + defaultTable + " 的 CREATE TABLE");
-        }
-        return create.group(1);
+        return SqlTexts.createTableDefinition(sql, defaultTable, ddl);
     }
 }

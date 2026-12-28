@@ -1,5 +1,6 @@
 package com.datasync.notification.config;
 
+import com.datasync.common.BusConstants;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -28,7 +29,7 @@ public class DataSyncNotificationProperties {
     /** 单次拉取条数，最终每个事件单独事务接受。默认 100。 */
     private int batchSize = 100;
     /** 单条失败事件的最大尝试次数，耗尽后暂停分区。默认 8。 */
-    private int maxAttempts = 8;
+    private int maxAttempts = BusConstants.DEFAULT_MAX_ATTEMPTS;
     /** 单次退避上限。默认 30 秒。 */
     private Duration retryBackoffMax = Duration.ofSeconds(30);
     /** 连续失败告警阈值。默认 5。 */
@@ -70,7 +71,7 @@ public class DataSyncNotificationProperties {
         /** 发送租约，必须大于渠道调用超时。默认 2 分钟。 */
         private Duration lease = Duration.ofMinutes(2);
         /** 一次发送失败后的连续尝试次数上限。默认 8。 */
-        private int maxAttempts = 8;
+        private int maxAttempts = BusConstants.DEFAULT_MAX_ATTEMPTS;
         /** 可重试失败的基础退避。默认 1 秒。 */
         private Duration retryBaseDelay = Duration.ofSeconds(1);
         /** 可重试失败的最大退避。默认 5 分钟。 */

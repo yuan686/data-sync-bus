@@ -30,6 +30,10 @@ import java.util.function.IntFunction;
 @Slf4j
 public class RelayWorker implements SmartLifecycle {
 
+    private static final long FORCE_STOP_WAIT_SECONDS = 5L;
+    /** Redisson 看门狗租期：-1 表示自动续期。 */
+    private static final long WATCHDOG_LEASE_TIME = -1L;
+
     private final String domain;
     private final Set<Integer> shards;
     private final SyncProperties.Publisher config;
@@ -94,24 +98,10 @@ public class RelayWorker implements SmartLifecycle {
             metrics.sent(outcome.sent().size());
         }
 
-        List<DeadLetter> dead = new ArrayList<>();
-        List<Long> deadIds = new ArrayList<>();
-        for (MessageDispatcher.Failure failure : outcome.fatal()) {
-            dead.add(deadLetter(failure.row(), failure.reason()));
-            deadIds.add(failure.row().getId());
-        }
-        List<MessageDispatcher.Failure> retryable = new ArrayList<>(hydrated.retryable());
-        retryable.addAll(outcome.retryable());
-        List<RetryMark> retries = new ArrayList<>();
-        for (MessageDispatcher.Failure failure : retryable) {
-            int attempts = (failure.row().getAttempts() == null ? 0 : failure.row().getAttempts()) + 1;
-            if (attempts > config.getMaxAttempts()) {
-                dead.add(deadLetter(failure.row(), "重试超限 attempts=" + attempts));
-                deadIds.add(failure.row().getId());
-            } else {
-                retries.add(new RetryMark(failure.row().getId(), backoff.delayMs(attempts)));
-            }
-        }
+        FailureClassification classified = classifyFailures(outcome, hydrated.retryable());
+        List<DeadLetter> dead = classified.dead();
+        List<Long> deadIds = classified.deadIds();
+        List<RetryMark> retries = classified.retries();
         if (!dead.isEmpty()) {
             state.markDead(dead, deadIds, token, dead.get(0).getFailReason());
             metrics.dead(dead.size());
@@ -125,6 +115,33 @@ public class RelayWorker implements SmartLifecycle {
         }
         // 队头发出后同聚合下一版本才可领；未满批不代表本分片已经排空。
         return true;
+    }
+
+    /** 将不可重试与重试超限的事件归入死信，其余按退避策略排队重试。 */
+    private FailureClassification classifyFailures(MessageDispatcher.SendOutcome outcome,
+                                                   List<MessageDispatcher.Failure> hydratedFailures) {
+        List<DeadLetter> dead = new ArrayList<>();
+        List<Long> deadIds = new ArrayList<>();
+        for (MessageDispatcher.Failure failure : outcome.fatal()) {
+            dead.add(deadLetter(failure.row(), failure.reason()));
+            deadIds.add(failure.row().getId());
+        }
+        List<MessageDispatcher.Failure> retryable = new ArrayList<>(hydratedFailures);
+        retryable.addAll(outcome.retryable());
+        List<RetryMark> retries = new ArrayList<>();
+        for (MessageDispatcher.Failure failure : retryable) {
+            int attempts = (failure.row().getAttempts() == null ? 0 : failure.row().getAttempts()) + 1;
+            if (attempts > config.getMaxAttempts()) {
+                dead.add(deadLetter(failure.row(), "重试超限 attempts=" + attempts));
+                deadIds.add(failure.row().getId());
+            } else {
+                retries.add(new RetryMark(failure.row().getId(), backoff.delayMs(attempts)));
+            }
+        }
+        return new FailureClassification(dead, deadIds, retries);
+    }
+
+    private record FailureClassification(List<DeadLetter> dead, List<Long> deadIds, List<RetryMark> retries) {
     }
 
     /** 回收过期 INFLIGHT 租约，防止线程崩溃后永久卡住。由调度器定时调用，不在各分片线程里执行，避免互相死锁。 */
@@ -154,8 +171,8 @@ public class RelayWorker implements SmartLifecycle {
         RLock lock = redisson.getLock(lockKey.apply(shard));
         while (running) {
             try {
-                // leaseTime=-1 启用 Redisson 看门狗自动续期，与行租约分开
-                if (!lock.tryLock(0, -1, TimeUnit.MILLISECONDS)) {
+                // leaseTime=WATCHDOG_LEASE_TIME 启用 Redisson 看门狗自动续期，与行租约分开
+                if (!lock.tryLock(0, WATCHDOG_LEASE_TIME, TimeUnit.MILLISECONDS)) {
                     idleWait();
                     continue;
                 }
@@ -221,7 +238,7 @@ public class RelayWorker implements SmartLifecycle {
             if (!executor.awaitTermination(config.getStopWaitMs(), TimeUnit.MILLISECONDS)) {
                 log.error("总线告警 {} 停机等待超过 {} ms，中断仍在发送的分片线程", domain, config.getStopWaitMs());
                 executor.shutdownNow();
-                executor.awaitTermination(5, TimeUnit.SECONDS);
+                executor.awaitTermination(FORCE_STOP_WAIT_SECONDS, TimeUnit.SECONDS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

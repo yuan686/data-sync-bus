@@ -4,7 +4,7 @@ import com.datasync.consumer.ConsumeLogCallback;
 import com.datasync.consumer.DataSyncConsumers;
 import com.datasync.consumer.DefaultConsumeLogCallback;
 import com.datasync.consumer.MirrorDefinition;
-import com.datasync.consumer.internal.ConsumerFactory;
+import com.datasync.consumer.ConsumerFactory;
 import com.datasync.consumer.internal.SyncHealthIndicator;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,24 +26,43 @@ import org.springframework.core.env.Environment;
 @EnableConfigurationProperties(DataSyncConsumerProperties.class)
 public class DataSyncConsumerAutoConfiguration {
 
+    private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
+    private static final String HEALTH_BEAN_NAME = "dataSync";
+    private static final String HEALTH_ENABLED_PROPERTY = "health-enabled";
+
+    /**
+     * 创建消费端统一入口并装配各数据域的消费者实例
+     * @param properties 配置属性
+     * @param environment Spring 环境
+     * @param beans Spring BeanFactory
+     */
     @Bean
     @ConditionalOnMissingBean(DataSyncConsumers.class)
     public DataSyncConsumers dataSyncConsumers(DataSyncConsumerProperties properties, Environment environment,
                                                BeanFactory beans, ObjectProvider<MirrorDefinition<?>> definitions) {
-        return new DataSyncConsumersFactory(properties, environment.getProperty("spring.application.name"), beans,
+        return new DataSyncConsumersFactory(properties, environment.getProperty(APPLICATION_NAME_PROPERTY), beans,
                 ConsumerFactory::factory)
                 .create(definitions.orderedStream().toList());
     }
 
+    /**
+     * 提供默认消费日志回调 Bean
+     * @return 默认消费日志回调
+     */
     @Bean
     @ConditionalOnMissingBean(ConsumeLogCallback.class)
     public ConsumeLogCallback dataSyncConsumeLogCallback() {
         return new DefaultConsumeLogCallback();
     }
 
-    @Bean("dataSync")
-    @ConditionalOnMissingBean(name = "dataSync")
-    @ConditionalOnProperty(prefix = DataSyncConsumerProperties.PREFIX, name = "health-enabled", havingValue = "true")
+    /**
+     * 装配消费端健康检查贡献者
+     * @return 消费端健康检查贡献者
+     */
+    @Bean(HEALTH_BEAN_NAME)
+    @ConditionalOnMissingBean(name = HEALTH_BEAN_NAME)
+    @ConditionalOnProperty(prefix = DataSyncConsumerProperties.PREFIX, name = HEALTH_ENABLED_PROPERTY,
+            havingValue = "true")
     public CompositeHealthContributor dataSyncHealthContributor(DataSyncConsumers consumers) {
         return CompositeHealthContributor.fromMap(consumers.statuses(), SyncHealthIndicator::indicator);
     }

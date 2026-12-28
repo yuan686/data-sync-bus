@@ -1,7 +1,7 @@
 package com.datasync.consumer;
 
 import com.datasync.common.DomainKey;
-import com.datasync.consumer.internal.ConsumerWorker;
+
 import org.springframework.context.SmartLifecycle;
 
 import java.util.LinkedHashMap;
@@ -55,7 +55,7 @@ public class DataSyncConsumers implements SmartLifecycle {
      * 查询指定域的同步状态。该域未开启时返回新实例，且始终为未追平。
      *
      * @param domain 数据域
-     * @return 同步状态，不会返回 {@code null}
+     * @return 通知意图当前状态，不存在时返回 null
      */
     public SyncStatus status(DomainKey<?> domain) {
         SyncConsumer consumer = consumers.get(domain.name());

@@ -1,5 +1,7 @@
 package com.datasync.consumer.internal;
 
+import com.datasync.common.Backoffs;
+
 import java.time.Duration;
 
 /**
@@ -9,6 +11,8 @@ import java.time.Duration;
  * @param maxBackoff 单次退避上限
  */
 public record RetryPolicy(int maxAttempts, Duration maxBackoff) {
+
+    private static final long BASE_BACKOFF_MS = 1000L;
 
     public RetryPolicy {
         if (maxAttempts < 1) {
@@ -36,7 +40,6 @@ public record RetryPolicy(int maxAttempts, Duration maxBackoff) {
      * @return 等待毫秒数
      */
     public long backoffMs(int failedAttempts) {
-        long exponential = 1000L << Math.min(Math.max(failedAttempts - 1, 0), 20);
-        return Math.min(exponential, maxBackoff.toMillis());
+        return Backoffs.exponentialMs(BASE_BACKOFF_MS, maxBackoff.toMillis(), failedAttempts);
     }
 }

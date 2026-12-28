@@ -1,14 +1,16 @@
 package com.datasync.starter.republish;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
+import com.datasync.common.EnvelopeCodec;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.datasync.common.republish.RepublishBatchView;
 import com.datasync.common.republish.RepublishQuery;
 import com.datasync.common.republish.RepublishRequest;
 import com.datasync.starter.domain.DataDomain;
 import com.datasync.starter.entity.RepublishBatch;
 import com.datasync.starter.support.BusinessException;
+import com.datasync.starter.support.BusinessValidations;
 import com.datasync.starter.support.NotFoundException;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import org.springframework.util.StringUtils;
@@ -20,7 +22,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 创建手动重发批次并查询进度。HTTP 路径由接入业务服务定义。
+ * 创建手动重发批次并查询进度。HTTP 路径由接入业务定义。
  *
  * <p>租户由接入服务从登录上下文取得后传入，不接受客户端传入。
  * {@code createManual} 立即建 {@code WAITING} 批次并同步估算 {@code totalCount}，该值只用于进度展示。
@@ -30,7 +32,7 @@ import java.util.UUID;
  */
 public class RepublishService {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String BATCH_NOT_FOUND = "重发批次不存在或不属于当前租户";
 
     private final RepublishMapper batchMapper;
     private final DataDomain<?> dataDomain;
@@ -72,19 +74,13 @@ public class RepublishService {
      *                           或租户级数据域传入了非空 {@code scopeIds}
      */
     public RepublishBatchView createManual(Long tenantId, RepublishRequest request) {
-        if (tenantId == null) {
-            throw new BusinessException("租户 ID 不能为空，请从登录上下文获取后再发起重发");
-        }
-        if (request == null) {
-            throw new BusinessException("建批请求不能为空");
-        }
-        if (StringUtils.hasText(request.getDomain()) && !domain.equals(request.getDomain().trim())) {
-            throw new BusinessException("数据域未配置：" + request.getDomain().trim());
-        }
+        BusinessValidations.requireNotNull(tenantId, "租户 ID 不能为空，请从登录上下文获取后再发起重发");
+        BusinessValidations.requireNotNull(request, "建批请求不能为空");
+        requireMatchingDomain(request.getDomain());
         List<Long> scopeIds = request.getScopeIds() == null ? List.of()
-                : request.getScopeIds().stream().filter(Objects::nonNull).distinct().sorted().toList();
-        if (scopeIds.size() > 500) {
-            throw new BusinessException("范围主键最多 500 个，请缩小范围后重试");
+                : Batches.sortedDistinct(request.getScopeIds().stream().filter(Objects::nonNull).toList());
+        if (scopeIds.size() > BusConstants.MAX_SCOPE_IDS) {
+            throw new BusinessException("范围主键最多 " + BusConstants.MAX_SCOPE_IDS + " 个，请缩小范围后重试");
         }
         RepublishBatch batch = new RepublishBatch();
         batch.setId(ids.nextId());
@@ -94,7 +90,8 @@ public class RepublishService {
         batch.setScopeIds(scopeIds.isEmpty() ? null : toJson(scopeIds));
         batch.setSnapshotId(UUID.randomUUID().toString());
         batch.setWatermarkStart(LocalDateTime.now(zone));
-        batch.setNightOnly(Boolean.FALSE.equals(request.getNightOnly()) ? 0 : 1);
+        batch.setNightOnly(Boolean.FALSE.equals(request.getNightOnly())
+                ? RepublishBatch.NIGHT_ONLY_FALSE : RepublishBatch.NIGHT_ONLY_TRUE);
         batch.setStatus(BatchStatus.WAITING.code());
         batch.setTotalCount(dataDomain.count(tenantId, scopeIds));
         batch.setWrittenCount(0L);
@@ -113,21 +110,16 @@ public class RepublishService {
      * @throws NotFoundException 批次不存在或不属于当前租户
      */
     public RepublishBatchView get(Long tenantId, RepublishQuery query) {
-        if (tenantId == null) {
-            throw new BusinessException("租户 ID 不能为空，请从登录上下文获取后再查询批次");
-        }
-        if (query == null || query.getBatchId() == null) {
-            throw new BusinessException("批次 ID 不能为空");
-        }
-        if (StringUtils.hasText(query.getDomain()) && !domain.equals(query.getDomain().trim())) {
-            throw new BusinessException("数据域未配置：" + query.getDomain().trim());
-        }
+        BusinessValidations.requireNotNull(tenantId, "租户 ID 不能为空，请从登录上下文获取后再查询批次");
+        BusinessValidations.requireNotNull(query, "批次 ID 不能为空");
+        BusinessValidations.requireNotNull(query.getBatchId(), "批次 ID 不能为空");
+        requireMatchingDomain(query.getDomain());
         RepublishBatch batch = batchMapper.selectById(query.getBatchId());
         if (batch == null || !domain.equals(batch.getDomain())) {
-            throw new NotFoundException("重发批次不存在或不属于当前租户");
+            throw new NotFoundException(BATCH_NOT_FOUND);
         }
         if (batch.getTenantId() != null && !Objects.equals(tenantId, batch.getTenantId())) {
-            throw new NotFoundException("重发批次不存在或不属于当前租户");
+            throw new NotFoundException(BATCH_NOT_FOUND);
         }
         return toView(batch);
     }
@@ -138,7 +130,7 @@ public class RepublishService {
         view.setDomain(batch.getDomain());
         view.setTriggerType(batch.getTriggerType());
         view.setScopeIds(fromJson(batch.getScopeIds()));
-        view.setNightOnly(batch.getNightOnly() != null && batch.getNightOnly() == 1);
+        view.setNightOnly(batch.getNightOnly() != null && batch.getNightOnly() == RepublishBatch.NIGHT_ONLY_TRUE);
         view.setStatus(batch.status() == null ? null : batch.status().name());
         view.setTotalCount(batch.getTotalCount());
         view.setWrittenCount(batch.getWrittenCount());
@@ -149,10 +141,16 @@ public class RepublishService {
         return view;
     }
 
+    private void requireMatchingDomain(String requested) {
+        if (StringUtils.hasText(requested) && !domain.equals(requested.trim())) {
+            throw new BusinessException("数据域未配置：" + requested.trim());
+        }
+    }
+
     static String toJson(List<Long> scopeIds) {
         try {
-            return JSON.writeValueAsString(scopeIds);
-        } catch (JsonProcessingException e) {
+            return EnvelopeCodec.writePayload(scopeIds);
+        } catch (IllegalArgumentException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -162,9 +160,9 @@ public class RepublishService {
             return List.of();
         }
         try {
-            return JSON.readValue(json, new TypeReference<List<Long>>() {
+            return EnvelopeCodec.readPayload(json, new TypeReference<List<Long>>() {
             });
-        } catch (JsonProcessingException e) {
+        } catch (IllegalArgumentException e) {
             throw new IllegalStateException("重发批次范围格式错误", e);
         }
     }

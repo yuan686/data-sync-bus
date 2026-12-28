@@ -21,9 +21,16 @@ public class SnowflakeIdGenerator {
 
     /** 时间戳左移位数。 */
     public static final int TIME_SHIFT = 23;
+    /** 机器号占用位数。 */
+    public static final int WORKER_ID_BITS = 11;
+    /** 机器号上限，含该值。 */
+    public static final int MAX_WORKER_ID = (1 << WORKER_ID_BITS) - 1;
 
-    private static final long SEQUENCE_MASK = (1L << 12) - 1;
-    private static final long WORKER_ID_MASK = (1L << 11) - 1;
+    private static final int SEQUENCE_SHIFT = 12;
+    private static final long SEQUENCE_MASK = (1L << SEQUENCE_SHIFT) - 1;
+    private static final long WORKER_ID_MASK = MAX_WORKER_ID;
+    /** 同一毫秒序列号耗尽时等待时钟前进的最大次数，避免时钟异常导致无限等待。 */
+    private static final int MAX_CLOCK_WAIT_ATTEMPTS = 1000;
 
     private final long workerId;
 
@@ -48,7 +55,7 @@ public class SnowflakeIdGenerator {
 
     /**
      * @return 下一个雪花 ID
-     * @throws IllegalStateException 系统时钟回退
+     * @throws IllegalStateException 系统时钟回退或停滞
      */
     public synchronized long nextId() {
         long now = System.currentTimeMillis();
@@ -59,7 +66,11 @@ public class SnowflakeIdGenerator {
         if (now == lastTimestamp) {
             seq = sequence.incrementAndGet() & SEQUENCE_MASK;
             if (seq == 0) {
+                int attempts = 0;
                 while (now <= lastTimestamp) {
+                    if (++attempts >= MAX_CLOCK_WAIT_ATTEMPTS) {
+                        throw new IllegalStateException("系统时钟停滞，无法生成新的雪花序列号");
+                    }
                     now = System.currentTimeMillis();
                 }
             }
@@ -68,6 +79,6 @@ public class SnowflakeIdGenerator {
         }
         sequence.set(seq);
         lastTimestamp = now;
-        return ((now - TWEPOCH) << TIME_SHIFT) | (workerId << 12) | seq;
+        return ((now - TWEPOCH) << TIME_SHIFT) | (workerId << SEQUENCE_SHIFT) | seq;
     }
 }

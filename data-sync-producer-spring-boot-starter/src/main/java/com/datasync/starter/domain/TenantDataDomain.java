@@ -1,5 +1,7 @@
 package com.datasync.starter.domain;
 
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
 import com.datasync.common.DomainKey;
 import com.datasync.starter.support.BusinessException;
 
@@ -21,9 +23,6 @@ import java.util.function.Function;
  */
 public abstract class TenantDataDomain<P> implements DataDomain<P> {
 
-    /** 单条 IN 上限，与发布分批一致。 */
-    static final int SNAPSHOT_CHUNK = 500;
-
     private final DomainKey<P> key;
     private final TenantSnapshotReader<P> reader;
     private final Function<P, Long> idOf;
@@ -44,14 +43,13 @@ public abstract class TenantDataDomain<P> implements DataDomain<P> {
         if (ids == null || ids.isEmpty()) {
             return Map.of();
         }
-        List<Long> ordered = ids.stream().distinct().toList();
+        List<Long> distinct = ids.stream().distinct().toList();
         Map<Long, P> loaded = new LinkedHashMap<>();
-        for (int from = 0; from < ordered.size(); from += SNAPSHOT_CHUNK) {
-            List<Long> chunk = ordered.subList(from, Math.min(from + SNAPSHOT_CHUNK, ordered.size()));
+        Batches.forEachChunk(distinct, BusConstants.CHUNK_SIZE, chunk -> {
             for (P row : reader.selectSnapshots(chunk)) {
                 loaded.put(idOf.apply(row), row);
             }
-        }
+        });
         return loaded;
     }
 

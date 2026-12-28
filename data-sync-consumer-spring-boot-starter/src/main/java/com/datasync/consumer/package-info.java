@@ -10,5 +10,10 @@
  * 或注册 {@link com.datasync.consumer.ConsumeLogCallback} 自定义日志。
  * 当前生产端投递完整快照，消费端保持默认 PAYLOAD，不必实现
  * {@link com.datasync.consumer.SnapshotLoader}。</p>
+ *
+ * <p>{@link com.datasync.consumer.ChangeWriter}、{@link com.datasync.consumer.ConsumerWorker}、
+ * {@link com.datasync.consumer.ConsumerFactory}、{@link com.datasync.consumer.ConsumerProperties}、
+ * {@link com.datasync.consumer.SyncMetrics} 与 {@link com.datasync.consumer.SyncMeters}
+ * 是跨模块复用的稳定扩展入口；其它子包仍属于内部实现。</p>
  */
 package com.datasync.consumer;

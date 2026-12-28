@@ -1,22 +1,26 @@
 package com.datasync.starter.outbox;
 
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
 import com.datasync.common.ChangeSource;
 import com.datasync.common.Operation;
 import com.datasync.common.PayloadMode;
+import com.datasync.common.Texts;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.OutboxEntry;
-import com.datasync.starter.mapper.AggregateVersionMapper;
 import com.datasync.starter.republish.RealtimeOverrideTracker;
 import com.datasync.starter.support.BusinessException;
 import com.datasync.starter.support.SnowflakeIdGenerator;
-import org.slf4j.MDC;
+import com.datasync.starter.support.TraceContext;
+import com.datasync.starter.support.Transactions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,27 +37,27 @@ import java.util.Set;
  */
 public class OutboxWriter {
 
-    private static final int INSERT_CHUNK = 1000;
-    static final int VERSION_CHUNK = 500;
+    private static final int INSERT_CHUNK = BusConstants.MAX_BATCH_SIZE;
+    static final int VERSION_CHUNK = BusConstants.CHUNK_SIZE;
 
     private final SnowflakeIdGenerator ids;
-    private final AggregateVersionMapper versionMapper;
+    private final AggregateVersionLocker versionLocker;
     private final OutboxStore outboxStore;
     private final ObjectProvider<RealtimeOverrideTracker> overrides;
     private final String producer;
     private final int shardCount;
     private final SyncProperties properties;
 
-    public OutboxWriter(SnowflakeIdGenerator ids, AggregateVersionMapper versionMapper, OutboxStore outboxStore,
+    public OutboxWriter(SnowflakeIdGenerator ids, AggregateVersionLocker versionLocker, OutboxStore outboxStore,
                         ObjectProvider<RealtimeOverrideTracker> overrides, String producer, int shardCount) {
-        this(ids, versionMapper, outboxStore, overrides, producer, shardCount, null);
+        this(ids, versionLocker, outboxStore, overrides, producer, shardCount, null);
     }
 
-    public OutboxWriter(SnowflakeIdGenerator ids, AggregateVersionMapper versionMapper, OutboxStore outboxStore,
+    public OutboxWriter(SnowflakeIdGenerator ids, AggregateVersionLocker versionLocker, OutboxStore outboxStore,
                         ObjectProvider<RealtimeOverrideTracker> overrides, String producer, int shardCount,
                         SyncProperties properties) {
         this.ids = ids;
-        this.versionMapper = versionMapper;
+        this.versionLocker = versionLocker;
         this.outboxStore = outboxStore;
         this.overrides = overrides;
         this.producer = producer;
@@ -62,19 +66,35 @@ public class OutboxWriter {
     }
 
     /** 按主键升序占位并锁版本行。须在读快照之前调用。 */
-    public void lockVersions(String domain, java.util.Collection<Long> aggregateIds) {
-        requireTransaction();
-        versionMapper.lockVersions(domain, aggregateIds, ids::nextId, VERSION_CHUNK);
+    public void lockVersions(String domain, Collection<Long> aggregateIds) {
+        Transactions.requireTransactionActive();
+        versionLocker.lockVersions(domain, aggregateIds, ids::nextId, VERSION_CHUNK);
     }
 
+    /**
+     * 在真实事务中递增聚合版本并按操作写入 outbox
+     * @param domain 数据域名称
+     * @param payloads 主键到快照 JSON 的映射
+     * @param op 变更操作类型
+     * @param source 变更来源
+     * @param traceId 链路追踪标识
+     */
     @Transactional(rollbackFor = Exception.class)
-    public int write(String domain, Long tenantId, Map<Long, String> payloads, com.datasync.common.Operation op,
+    public int write(String domain, Long tenantId, Map<Long, String> payloads, Operation op,
                      ChangeSource source, String traceId) {
-        Map<Long, OutboxWrite> items = new java.util.LinkedHashMap<>();
+        Map<Long, OutboxWrite> items = new LinkedHashMap<>();
         payloads.forEach((id, json) -> items.put(id, new OutboxWrite(op, json)));
         return write(domain, tenantId, items, source, traceId);
     }
 
+    /**
+     * 在真实事务中递增聚合版本并按操作写入 outbox
+     * @param domain 数据域名称
+     * @param items 待处理条目
+     * @param source 变更来源
+     * @param traceId 链路追踪标识
+     * @return 本次写入 outbox 的行数
+     */
     @Transactional(rollbackFor = Exception.class)
     public int write(String domain, Long tenantId, Map<Long, OutboxWrite> items, ChangeSource source, String traceId) {
         return writeRows(domain, tenantId, items, source, traceId).size();
@@ -87,19 +107,18 @@ public class OutboxWriter {
      * @return 事务内生成的稳定事件 ID，即 outbox 主键
      */
     public String appendEvent(String domain, Long tenantId, Long eventKey, String payloadJson) {
-        String trace = MDC.get("traceId");
         List<OutboxEntry> rows = writeRows(domain, tenantId,
                 Map.of(eventKey, new OutboxWrite(Operation.UPDATE, payloadJson)), ChangeSource.CHANGE,
-                trace == null || trace.isBlank() ? null : trace);
+                TraceContext.traceId());
         return rows.get(0).getEventId();
     }
 
     private List<OutboxEntry> writeRows(String domain, Long tenantId, Map<Long, OutboxWrite> items,
                                         ChangeSource source, String traceId) {
-        requireTransaction();
+        Transactions.requireTransactionActive();
         PayloadMode mode = properties == null ? PayloadMode.PAYLOAD : properties.payloadMode(domain);
         validatePayloadSize(domain, items, mode);
-        Map<Long, Long> versions = versionMapper.incrementAndGetBatch(domain, items.keySet(), ids::nextId, VERSION_CHUNK);
+        Map<Long, Long> versions = versionLocker.incrementAndGetBatch(domain, items.keySet(), ids::nextId, VERSION_CHUNK);
         List<OutboxEntry> rows = new ArrayList<>(items.size());
         items.forEach((aggregateId, item) -> {
             long eventId = ids.nextId();
@@ -113,15 +132,13 @@ public class OutboxWriter {
             row.setShard(Math.floorMod(aggregateId, shardCount));
             row.setOp(item.op().name());
             row.setSource(source.name());
-            row.setPayloadJson(mode.idMode() ? "{}" : item.payloadJson());
+            row.setPayloadJson(mode.idMode() ? BusConstants.EMPTY_OBJECT_JSON : item.payloadJson());
             row.setSchemaVersion(mode.schemaVersion());
             row.setTraceId(traceId);
             row.setProducer(producer);
             rows.add(row);
         });
-        for (int from = 0; from < rows.size(); from += INSERT_CHUNK) {
-            outboxStore.insert(rows.subList(from, Math.min(from + INSERT_CHUNK, rows.size())));
-        }
+        Batches.forEachChunk(rows, INSERT_CHUNK, outboxStore::insert);
         if (source == ChangeSource.CHANGE && overrides != null) {
             RealtimeOverrideTracker tracker = overrides.getIfAvailable();
             if (tracker != null) {
@@ -151,17 +168,11 @@ public class OutboxWriter {
         }
         int limit = properties.maxMessageBytes(domain);
         for (OutboxWrite item : items.values()) {
-            int bytes = item.payloadJson() == null ? 0 : item.payloadJson().getBytes(StandardCharsets.UTF_8).length;
+            int bytes = item.payloadJson() == null ? 0 : Texts.utf8Length(item.payloadJson());
             if (bytes > limit) {
                 throw new BusinessException("写入 outbox 失败：域 " + domain + " 的快照 " + bytes
                         + " 字节，超过消息上限 " + limit + " 字节");
             }
-        }
-    }
-
-    private static void requireTransaction() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("写 outbox 必须处于真实事务内，请先开启业务事务");
         }
     }
 }

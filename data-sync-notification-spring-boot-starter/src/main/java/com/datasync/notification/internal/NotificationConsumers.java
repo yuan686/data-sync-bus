@@ -1,6 +1,6 @@
 package com.datasync.notification.internal;
 
-import com.datasync.consumer.internal.ConsumerWorker;
+import com.datasync.consumer.ConsumerWorker;
 import com.datasync.consumer.SyncStatus;
 import org.springframework.context.SmartLifecycle;
 

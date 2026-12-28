@@ -1,5 +1,6 @@
 package com.datasync.consumer.config;
 
+import com.datasync.common.BusConstants;
 import com.datasync.common.DomainKey;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
@@ -14,14 +15,14 @@ import com.datasync.consumer.MirrorDefinition;
 import com.datasync.consumer.SnapshotLoader;
 import com.datasync.consumer.SyncStatus;
 import com.datasync.consumer.internal.AggregateSyncStatus;
-import com.datasync.consumer.internal.ChangeWriter;
-import com.datasync.consumer.internal.ConsumerFactory;
-import com.datasync.consumer.internal.ConsumerProperties;
-import com.datasync.consumer.internal.ConsumerWorker;
+import com.datasync.consumer.ChangeWriter;
+import com.datasync.consumer.ConsumerFactory;
+import com.datasync.consumer.ConsumerProperties;
+import com.datasync.consumer.ConsumerWorker;
 import com.datasync.consumer.internal.JdbcChangeWriter;
 import com.datasync.consumer.internal.SnapshotFiller;
-import com.datasync.consumer.internal.SyncMeters;
-import com.datasync.consumer.internal.SyncMetrics;
+import com.datasync.consumer.SyncMeters;
+import com.datasync.consumer.SyncMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.springframework.beans.factory.BeanFactory;
@@ -69,8 +70,9 @@ class DataSyncConsumersFactory {
         Map<String, SnapshotLoader<?>> loaders = snapshotLoaders();
         Map<String, ChangeHandler<?>> handlers = changeHandlers();
         Map<String, SyncConsumer> consumers = new LinkedHashMap<>();
-        if (properties.getBatchSize() < 1 || properties.getBatchSize() > 1000) {
-            throw new IllegalStateException("data-sync.consumer.batch-size 必须在 1 到 1000 之间");
+        if (properties.getBatchSize() < 1 || properties.getBatchSize() > BusConstants.MAX_BATCH_SIZE) {
+            throw new IllegalStateException("data-sync.consumer.batch-size 必须在 1 到 "
+                    + BusConstants.MAX_BATCH_SIZE + " 之间");
         }
         properties.getDomains().forEach((name, config) -> {
             if (!config.isEnabled()) {
@@ -131,25 +133,23 @@ class DataSyncConsumersFactory {
     @SuppressWarnings("unchecked")
     private Map<String, SnapshotLoader<?>> snapshotLoaders() {
         Map<String, SnapshotLoader<?>> indexed = new LinkedHashMap<>();
-        beans.getBeanProvider(SnapshotLoader.class).orderedStream().forEach(loader -> {
-            String name = loader.domain().name();
-            if (indexed.putIfAbsent(name, loader) != null) {
-                throw new IllegalStateException("数据域 " + name + " 重复注册 SnapshotLoader");
-            }
-        });
+        beans.getBeanProvider(SnapshotLoader.class).orderedStream()
+                .forEach(loader -> putUnique(indexed, loader.domain().name(), loader, "SnapshotLoader"));
         return indexed;
     }
 
     @SuppressWarnings("unchecked")
     private Map<String, ChangeHandler<?>> changeHandlers() {
         Map<String, ChangeHandler<?>> indexed = new LinkedHashMap<>();
-        beans.getBeanProvider(ChangeHandler.class).orderedStream().forEach(handler -> {
-            String name = handler.domain().name();
-            if (indexed.putIfAbsent(name, handler) != null) {
-                throw new IllegalStateException("数据域 " + name + " 重复注册 ChangeHandler");
-            }
-        });
+        beans.getBeanProvider(ChangeHandler.class).orderedStream()
+                .forEach(handler -> putUnique(indexed, handler.domain().name(), handler, "ChangeHandler"));
         return indexed;
+    }
+
+    private static <T> void putUnique(Map<String, T> indexed, String name, T item, String label) {
+        if (indexed.putIfAbsent(name, item) != null) {
+            throw new IllegalStateException("数据域 " + name + " 重复注册 " + label);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -167,7 +167,7 @@ class DataSyncConsumersFactory {
             MirrorSchemaInitializer.update(jdbc, table, definition.table(), definition.ddl());
         }
         ChangeWriter<Change<P>> writer = new JdbcChangeWriter<>(jdbc, table, definition.keyColumn(),
-                definition.columns(), new TransactionTemplate(transactionManager(jdbc.getDataSource())));
+                definition.columns(), new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())));
         ChangeHandler<P> typed = typedHandler(definition.domain(), handler);
         if (typed != null) {
             ChangeWriter<Change<P>> jdbcWriter = writer;
@@ -219,13 +219,13 @@ class DataSyncConsumersFactory {
         PayloadMode mode = resolved.getPayloadMode();
         Function<String, Change<P>> parser = json -> {
             MessageEnvelope<P> envelope = EnvelopeCodec.read(json, type);
-            rejectModeMismatch(mode, envelope.getSchemaVersion());
+            mode.requireCompatible(envelope.getSchemaVersion());
             if (!resolved.getDomain().equals(envelope.getDomain())) {
                 throw new IllegalArgumentException("消息数据域与订阅域不一致，期望="
                         + resolved.getDomain() + "，实际=" + envelope.getDomain()
                         + "，请确认生产者与消费者配置的域和主题一致");
             }
-            return Change.of(envelope, () -> EnvelopeCodec.readPayload("{}", type), deletedFlag);
+            return Change.of(envelope, () -> EnvelopeCodec.readEmptyPayload(type), deletedFlag);
         };
         SnapshotFiller<P> filler = new SnapshotFiller<>(mode, loader, deletedFlag);
         ChangeWriter<Change<P>> filling = changes -> writer.upsertBatch(filler.fill(changes));
@@ -248,31 +248,11 @@ class DataSyncConsumersFactory {
         return new SyncConsumer(workers, status);
     }
 
-    private static void rejectModeMismatch(PayloadMode mode, Integer schemaVersion) {
-        if (mode.idMode()) {
-            if (!Integer.valueOf(MessageEnvelope.SCHEMA_VERSION_ID).equals(schemaVersion)) {
-                throw new IllegalArgumentException("ID 模式只接受 schemaVersion=3，实际=" + schemaVersion);
-            }
-            return;
-        }
-        if (schemaVersion != null && schemaVersion >= MessageEnvelope.SCHEMA_VERSION_ID) {
-            throw new IllegalArgumentException("PAYLOAD 模式拒绝 schemaVersion=" + schemaVersion);
-        }
-    }
-
     private JdbcTemplate jdbcTemplate(DataSyncConsumerProperties.Domain config) {
         DataSource dataSource = StringUtils.hasText(config.getDataSource())
                 ? beans.getBean(config.getDataSource(), DataSource.class)
                 : beans.getBeanProvider(DataSource.class).getIfAvailable();
         return dataSource == null ? null : new JdbcTemplate(dataSource);
-    }
-
-    /**
-     * 始终按 jdbcTemplate 使用的数据源建事务管理器，避免容器内唯一事务管理器绑定其它数据源时
-     * 镜像写入不在预期事务内。
-     */
-    private DataSourceTransactionManager transactionManager(DataSource dataSource) {
-        return new DataSourceTransactionManager(dataSource);
     }
 
     private SyncMetrics metrics(ConsumerProperties resolved, SyncStatus status) {

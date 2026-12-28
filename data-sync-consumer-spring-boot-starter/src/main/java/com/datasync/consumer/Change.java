@@ -1,8 +1,10 @@
 package com.datasync.consumer;
 
+import com.datasync.common.BusConstants;
 import com.datasync.common.ChangeSource;
 import com.datasync.common.MessageEnvelope;
 import com.datasync.common.Operation;
+import com.datasync.common.Validations;
 
 import java.time.OffsetDateTime;
 import java.util.function.Function;
@@ -75,10 +77,10 @@ public class Change<P> {
      */
     public static <P> Change<P> of(MessageEnvelope<P> message, Supplier<P> emptyPayload,
                                    Function<P, Integer> deletedFlag) {
-        require(message.getEventId(), "eventId");
-        require(message.getAggregateId(), "aggregateId");
-        require(message.getTenantId(), "tenantId");
-        require(message.getOp(), "op");
+        Validations.notNull(message.getEventId(), "消息字段 eventId 不能为空，请检查消息内容");
+        Validations.notNull(message.getAggregateId(), "消息字段 aggregateId 不能为空，请检查消息内容");
+        Validations.notNull(message.getTenantId(), "消息字段 tenantId 不能为空，请检查消息内容");
+        Validations.notNull(message.getOp(), "消息字段 op 不能为空，请检查消息内容");
         boolean removed = message.getOp() == Operation.DELETE;
         P payload = message.getPayload();
         // 只有 DELETE 才允许空 payload 占位；非 DELETE 的空 payload 交给 SnapshotFiller 拒绝，
@@ -86,7 +88,8 @@ public class Change<P> {
         if (payload == null && removed) {
             payload = emptyPayload.get();
         }
-        boolean deleted = removed || (payload != null && Integer.valueOf(1).equals(deletedFlag.apply(payload)));
+        boolean deleted = removed || (payload != null
+                && Integer.valueOf(BusConstants.DELETED).equals(deletedFlag.apply(payload)));
         return new Change<>(message.getEventId(), message.aggregateIdValue(), message.getTenantId(),
                 message.getAggregateVersion(), message.getOp(), message.getSource(), null,
                 message.getOccurredAt(), payload, deleted, removed);
@@ -100,15 +103,10 @@ public class Change<P> {
      * @return 带完整快照的新实例
      */
     public Change<P> withPayload(P loaded, Function<P, Integer> deletedFlag) {
-        boolean deleted = removed || (loaded != null && Integer.valueOf(1).equals(deletedFlag.apply(loaded)));
+        boolean deleted = removed || (loaded != null
+                && Integer.valueOf(BusConstants.DELETED).equals(deletedFlag.apply(loaded)));
         return new Change<>(eventId, id, tenantId, aggregateVersion, op, source, rowHash, occurredAt, loaded,
                 deleted, removed);
-    }
-
-    private static void require(Object value, String field) {
-        if (value == null) {
-            throw new IllegalArgumentException("消息字段 " + field + " 不能为空，请检查消息内容");
-        }
     }
 
     /** @return 事件稳定身份，用于日志与排查，不作为写入去重键 */

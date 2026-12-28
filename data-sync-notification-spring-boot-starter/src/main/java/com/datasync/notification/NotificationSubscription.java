@@ -17,13 +17,15 @@ import java.util.regex.Pattern;
  */
 public record NotificationSubscription<P>(String name, DomainKey<P> domain) {
 
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,95}");
+    private static final int MAX_NAME_LENGTH = 96;
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0," + (MAX_NAME_LENGTH - 1) + "}");
 
     public NotificationSubscription {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(domain, "domain");
         if (!NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("通知订阅名只能包含字母、数字、点、下划线和连字符，最长 96");
+            throw new IllegalArgumentException(
+                    "通知订阅名只能包含字母、数字、点、下划线和连字符，最长 " + MAX_NAME_LENGTH);
         }
     }
 

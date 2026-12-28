@@ -4,6 +4,12 @@ CREATE TABLE IF NOT EXISTS bus_notification_inbox (
     domain VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     event_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     handled_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    is_deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    created_by BIGINT DEFAULT NULL COMMENT '创建人',
+    created_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+    updated_by BIGINT DEFAULT NULL COMMENT '更新人',
+    updated_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_bus_notification_inbox_event (subscriber, domain, event_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -49,7 +49,7 @@ public class DomainRegistry {
      * 按域取写入器。该域未配置时返回不记录的实现；总线已开启时告警，避免域名写错后变更无声丢失。
      *
      * @param domain 数据域
-     * @return 该域的 {@link ChangeRecorder}，未配置时为禁用实现
+     * @return 该域的变更记录器
      */
     public ChangeRecorder recorder(String domain) {
         DomainComponents host = components.get(domain);
@@ -72,7 +72,7 @@ public class DomainRegistry {
     public DataDomain<?> dataDomain(String domain) {
         DomainComponents host = components.get(domain);
         if (host == null || host.dataDomain() == null) {
-            throw new IllegalStateException("数据域 " + domain + " 没有对应的 DataDomain，不能按主键发布");
+            throw new IllegalStateException(DomainSnapshots.missingDataDomainMessage(domain));
         }
         return host.dataDomain();
     }

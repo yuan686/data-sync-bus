@@ -1,6 +1,7 @@
 package com.datasync.starter.cleanup;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.datasync.common.BusConstants;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.RepublishBatch;
 import com.datasync.starter.mapper.DeadLetterMapper;
@@ -12,6 +13,7 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
 import java.time.LocalDateTime;
+import java.util.function.IntSupplier;
 
 /**
  * 保留窗口外的清理：把已处理行置 {@code is_deleted=1}，分批有上限。
@@ -44,6 +46,9 @@ public class OutboxCleaner {
         this.lockKey = properties.cleanupLock(domain);
     }
 
+    /**
+     * 按保留期分批清理已投递 outbox 与死信历史
+     */
     public void clean() {
         if (!config.isEnabled()) {
             return;
@@ -73,43 +78,35 @@ public class OutboxCleaner {
 
     private int logicalDeleteOutbox() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(config.getRetainDays());
-        int total = 0;
-        int deleted;
-        int rounds = 0;
-        do {
-            deleted = outboxStore.logicalDeleteHandledBefore(domain, cutoff, config.getBatchSize());
-            total += deleted;
-        } while (deleted >= config.getBatchSize() && ++rounds < MAX_ROUNDS);
-        return total;
+        return cleanInRounds(() -> outboxStore.logicalDeleteHandledBefore(domain, cutoff, config.getBatchSize()));
     }
 
     private int logicalDeleteDeadLetters() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(config.getDeadRetainDays());
-        int total = 0;
-        int deleted;
-        int rounds = 0;
-        do {
-            deleted = deadLetterMapper.logicalDeleteBefore(domain, cutoff, config.getBatchSize());
-            total += deleted;
-        } while (deleted >= config.getBatchSize() && ++rounds < MAX_ROUNDS);
-        return total;
+        return cleanInRounds(() -> deadLetterMapper.logicalDeleteBefore(domain, cutoff, config.getBatchSize()));
     }
 
     private int logicalDeleteBatches() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(config.getBatchRetainDays());
+        return cleanInRounds(() -> batchMapper.update(null, new LambdaUpdateWrapper<RepublishBatch>()
+                .eq(RepublishBatch::getDomain, domain)
+                .eq(RepublishBatch::getStatus, BatchStatus.DONE.code())
+                .lt(RepublishBatch::getFinishedTime, cutoff)
+                .eq(RepublishBatch::getIsDeleted, BusConstants.NOT_DELETED)
+                .set(RepublishBatch::getIsDeleted, BusConstants.DELETED)
+                .last("LIMIT " + config.getBatchSize())));
+    }
+
+    /** 按批清理，单批不足上限或达到轮数上限时结束，避免无界循环。 */
+    private int cleanInRounds(IntSupplier round) {
+        int batchSize = config.getBatchSize();
         int total = 0;
         int deleted;
         int rounds = 0;
         do {
-            deleted = batchMapper.update(null, new LambdaUpdateWrapper<RepublishBatch>()
-                    .eq(RepublishBatch::getDomain, domain)
-                    .eq(RepublishBatch::getStatus, BatchStatus.DONE.code())
-                    .lt(RepublishBatch::getFinishedTime, cutoff)
-                    .eq(RepublishBatch::getIsDeleted, 0)
-                    .set(RepublishBatch::getIsDeleted, 1)
-                    .last("LIMIT " + config.getBatchSize()));
+            deleted = round.getAsInt();
             total += deleted;
-        } while (deleted >= config.getBatchSize() && ++rounds < MAX_ROUNDS);
+        } while (deleted >= batchSize && ++rounds < MAX_ROUNDS);
         return total;
     }
 }

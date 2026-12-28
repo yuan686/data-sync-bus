@@ -3,8 +3,6 @@ package com.datasync.common;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
-import java.util.Locale;
-
 /**
  * 消息操作类型。
  *
@@ -42,6 +40,6 @@ public enum Operation {
      */
     @JsonCreator
     public static Operation of(String value) {
-        return value == null ? null : valueOf(value.trim().toUpperCase(Locale.ROOT));
+        return EnumValues.parse(Operation.class, value);
     }
 }

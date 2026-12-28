@@ -1,6 +1,8 @@
 package com.datasync.starter.delivery;
 
+import com.datasync.common.BusConstants;
 import com.datasync.common.MessageEnvelope;
+import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.DeadLetter;
 import com.datasync.starter.entity.OutboxEntry;
 import com.datasync.starter.mapper.DeadLetterMapper;
@@ -21,7 +23,8 @@ import java.util.List;
  */
 public class DeadLetterService {
 
-    private static final int MAX_LIST_LIMIT = 1000;
+    private static final int MAX_LIST_LIMIT = BusConstants.MAX_BATCH_SIZE;
+    private static final int REPLAY_PENDING = 0;
 
     private final DeadLetterMapper mapper;
     private final OutboxStore outboxStore;
@@ -32,7 +35,7 @@ public class DeadLetterService {
      * 不配置发号器与分片数时，重建 outbox 行要求 {@code event_id} 为数字，分片数按 8。
      */
     public DeadLetterService(DeadLetterMapper mapper, OutboxStore outboxStore) {
-        this(mapper, outboxStore, null, 8);
+        this(mapper, outboxStore, null, SyncProperties.Publisher.DEFAULT_SHARD_COUNT);
     }
 
     /**
@@ -71,7 +74,7 @@ public class DeadLetterService {
     @Transactional(rollbackFor = Exception.class)
     public boolean replay(long deadLetterId) {
         DeadLetter letter = mapper.selectById(deadLetterId);
-        if (letter == null || !Integer.valueOf(0).equals(letter.getReplayStatus())) {
+        if (letter == null || !Integer.valueOf(REPLAY_PENDING).equals(letter.getReplayStatus())) {
             return false;
         }
         if (outboxStore.restoreByEventId(letter.getEventId(), shardCount) == 0) {

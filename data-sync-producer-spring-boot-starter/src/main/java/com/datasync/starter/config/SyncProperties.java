@@ -1,9 +1,12 @@
 package com.datasync.starter.config;
 
+import com.datasync.common.BusConstants;
 import com.datasync.common.DomainKey;
 import com.datasync.common.PayloadMode;
+import com.datasync.starter.support.SnowflakeIdGenerator;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalTime;
@@ -24,6 +27,15 @@ import java.util.Map;
 @Data
 @ConfigurationProperties(prefix = "bus")
 public class SyncProperties {
+
+    private static final String NOTIFY_CHANNEL_PREFIX = "bus:outbox:";
+    private static final String REPUBLISH_LOCK_PREFIX = "bus:republish:";
+    private static final String CLEANUP_LOCK_PREFIX = "bus:cleanup:";
+    private static final String RELAY_LOCK_PREFIX = "bus:relay:";
+    private static final int MAX_WORKER_ID = SnowflakeIdGenerator.MAX_WORKER_ID;
+    private static final long LEASE_TIMEOUT_MARGIN_MS = 5000L;
+    private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
+    private static final String DEFAULT_PRODUCER_NAME = "unknown";
 
     /** 完整模式总开关。默认 {@code false}。 */
     private boolean enabled = false;
@@ -96,7 +108,7 @@ public class SyncProperties {
      */
     public String notifyChannel(String domain) {
         return StringUtils.hasText(publisher.getNotifyTopic())
-                ? publisher.getNotifyTopic() : "bus:outbox:" + domain;
+                ? publisher.getNotifyTopic() : NOTIFY_CHANNEL_PREFIX + domain;
     }
 
     /**
@@ -104,7 +116,7 @@ public class SyncProperties {
      * @return 该域回填执行锁键
      */
     public String republishLock(String domain) {
-        return StringUtils.hasText(republish.getLockKey()) ? republish.getLockKey() : "bus:republish:" + domain;
+        return StringUtils.hasText(republish.getLockKey()) ? republish.getLockKey() : REPUBLISH_LOCK_PREFIX + domain;
     }
 
     /**
@@ -112,12 +124,12 @@ public class SyncProperties {
      * @return 该域清理锁键
      */
     public String cleanupLock(String domain) {
-        return StringUtils.hasText(cleanup.getLockKey()) ? cleanup.getLockKey() : "bus:cleanup:" + domain;
+        return StringUtils.hasText(cleanup.getLockKey()) ? cleanup.getLockKey() : CLEANUP_LOCK_PREFIX + domain;
     }
 
     /** 分片锁键，冒号分段。 */
     public String shardLock(String domain, int shard) {
-        return "bus:relay:" + domain + ":" + shard;
+        return RELAY_LOCK_PREFIX + domain + ":" + shard;
     }
 
     /**
@@ -165,6 +177,20 @@ public class SyncProperties {
     public int maxMessageBytes(String domain) {
         Integer override = domainMaxMessageBytes == null ? null : domainMaxMessageBytes.get(domain);
         return override == null ? publisher.getMaxMessageBytes() : override;
+    }
+
+    /**
+     * 解析写入信封与客户端标识的 producer 名称：优先使用显式配置，否则取应用名，缺失时用 {@code unknown}。
+     *
+     * @param environment Spring 环境
+     * @return producer 名称
+     */
+    public String producerName(Environment environment) {
+        if (StringUtils.hasText(producer)) {
+            return producer;
+        }
+        String applicationName = environment.getProperty(APPLICATION_NAME_PROPERTY, DEFAULT_PRODUCER_NAME);
+        return StringUtils.hasText(applicationName) ? applicationName : DEFAULT_PRODUCER_NAME;
     }
 
     /**
@@ -232,11 +258,11 @@ public class SyncProperties {
         if (publisher.getShardCount() <= 0) {
             throw new IllegalStateException("bus.publisher.shard-count 必须大于 0");
         }
-        if (publisher.getBatchSize() < 1 || publisher.getBatchSize() > 1000) {
-            throw new IllegalStateException("bus.publisher.batch-size 必须在 1 到 1000 之间");
+        if (publisher.getBatchSize() < 1 || publisher.getBatchSize() > BusConstants.MAX_BATCH_SIZE) {
+            throw new IllegalStateException("bus.publisher.batch-size 必须在 1 到 " + BusConstants.MAX_BATCH_SIZE + " 之间");
         }
-        if (republish.getPageSize() < 1 || republish.getPageSize() > 1000) {
-            throw new IllegalStateException("bus.republish.page-size 必须在 1 到 1000 之间");
+        if (republish.getPageSize() < 1 || republish.getPageSize() > BusConstants.MAX_BATCH_SIZE) {
+            throw new IllegalStateException("bus.republish.page-size 必须在 1 到 " + BusConstants.MAX_BATCH_SIZE + " 之间");
         }
         if (republish.getRatePerSecond() < 1) {
             throw new IllegalStateException("bus.republish.rate-per-second 必须大于 0");
@@ -258,8 +284,8 @@ public class SyncProperties {
         if (publisher.getMaxAttempts() < 1 || publisher.getScanIntervalMs() < 1 || publisher.getStopWaitMs() < 0) {
             throw new IllegalStateException("bus.publisher.max-attempts / scan-interval-ms 必须为正数，stop-wait-ms 不能为负");
         }
-        if (publisher.getWorkerId() != null && (publisher.getWorkerId() < 0 || publisher.getWorkerId() > 2047)) {
-            throw new IllegalStateException("bus.publisher.worker-id 必须在 0 到 2047 之间");
+        if (publisher.getWorkerId() != null && (publisher.getWorkerId() < 0 || publisher.getWorkerId() > MAX_WORKER_ID)) {
+            throw new IllegalStateException("bus.publisher.worker-id 必须在 0 到 " + MAX_WORKER_ID + " 之间");
         }
         if (cleanup.getBatchSize() < 1 || cleanup.getRetainDays() < 0 || cleanup.getDeadRetainDays() < 0
                 || cleanup.getBatchRetainDays() < 0) {
@@ -277,9 +303,10 @@ public class SyncProperties {
         configuredDomains().forEach(this::payloadMode);
         validateLimits();
         Publisher publisher = this.publisher;
-        if (publisher.getLeaseMs() < deliveryTimeoutMs + 5000) {
+        if (publisher.getLeaseMs() < deliveryTimeoutMs + LEASE_TIMEOUT_MARGIN_MS) {
             throw new IllegalStateException("bus.publisher.lease-ms=" + publisher.getLeaseMs()
-                    + " 必须不小于 delivery.timeout.ms=" + deliveryTimeoutMs + " + 5000；加大 Kafka timeout 时须同时加大 leaseMs");
+                    + " 必须不小于 delivery.timeout.ms=" + deliveryTimeoutMs + " + " + LEASE_TIMEOUT_MARGIN_MS
+                    + "；加大 Kafka timeout 时须同时加大 leaseMs");
         }
         if (publisher.getRenewIntervalMs() <= 0 || publisher.getRenewIntervalMs() >= publisher.getLeaseMs() / 2) {
             throw new IllegalStateException("bus.publisher.renew-interval-ms 必须满足 0 < renewIntervalMs < leaseMs/2");
@@ -333,10 +360,13 @@ public class SyncProperties {
      */
     @Data
     public static class Publisher {
+        /** 默认分片数。多实例同域须保持一致。 */
+        public static final int DEFAULT_SHARD_COUNT = 8;
+
         /** 单次领取批量，1~1000。默认 500。 */
-        private int batchSize = 500;
+        private int batchSize = BusConstants.CHUNK_SIZE;
         /** 分片数，必须大于 0。多实例同域须保持一致。默认 8。 */
-        private int shardCount = 8;
+        private int shardCount = DEFAULT_SHARD_COUNT;
         /** INFLIGHT 行租约毫秒数。必须不小于 {@code delivery.timeout.ms + 5000}。默认 45000。 */
         private long leaseMs = 45000;
         /** 租约续租间隔。须满足 {@code 0 < renewIntervalMs < leaseMs/2}。默认 500。 */

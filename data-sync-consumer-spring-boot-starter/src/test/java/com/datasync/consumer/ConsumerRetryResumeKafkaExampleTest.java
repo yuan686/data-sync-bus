@@ -4,9 +4,7 @@ import com.datasync.common.DomainKey;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
 import com.datasync.common.Operation;
-import com.datasync.consumer.internal.ConsumerFactory;
-import com.datasync.consumer.internal.ConsumerProperties;
-import com.datasync.consumer.internal.ConsumerWorker;
+
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.Consumer;

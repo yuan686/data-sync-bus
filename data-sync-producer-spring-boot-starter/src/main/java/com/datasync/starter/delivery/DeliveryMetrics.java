@@ -37,18 +37,36 @@ public class DeliveryMetrics {
         dead = Counter.builder(prefix + ".dead").tag("domain", domain).description("进入死信数").register(registry);
     }
 
+    /**
+     * 累加成功投递条数
+     * @param n 本次计数
+     */
     public void sent(int n) {
         increment(sent, n);
     }
 
+    /**
+     * 累加可重试失败条数
+     * @param n 本次计数
+     */
     public void failed(int n) {
         increment(retry, n);
     }
 
+    /**
+     * 累加进入死信的条数
+     * @param n 本次计数
+     */
     public void dead(int n) {
         increment(dead, n);
     }
 
+    /**
+     * 刷新待投递量、最老等待秒数与死信量 gauges
+     * @param pendingCount 待投递数量
+     * @param oldestSeconds 最老待投递消息等待秒数
+     * @param deadCount 死信数量
+     */
     public void refresh(long pendingCount, Long oldestSeconds, long deadCount) {
         pending.set(pendingCount);
         lagSeconds.set(oldestSeconds == null ? 0 : oldestSeconds);

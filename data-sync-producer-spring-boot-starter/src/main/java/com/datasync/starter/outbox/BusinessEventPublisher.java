@@ -5,6 +5,8 @@ import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.PayloadMode;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.support.BusinessException;
+import com.datasync.starter.support.BusinessValidations;
+import com.datasync.starter.support.Transactions;
 
 import java.util.Map;
 
@@ -51,22 +53,17 @@ public final class BusinessEventPublisher {
         if (writer == null) {
             return null;
         }
-        if (domain == null) {
-            throw new BusinessException("事件域不能为空");
-        }
+        BusinessValidations.requireNotNull(domain, "事件域不能为空");
         if (!properties.configuredDomains().contains(domain.name())) {
             return null;
         }
         if (properties.payloadMode(domain.name()) != PayloadMode.PAYLOAD) {
             throw new IllegalStateException("业务事件域 " + domain.name() + " 必须使用 PAYLOAD 模式，不能依赖快照回查");
         }
-        if (tenantId == null || eventKey == null) {
-            throw new BusinessException("业务事件的租户 ID 和分区键不能为空");
-        }
-        if (event == null) {
-            throw new BusinessException("业务事件内容不能为空");
-        }
-        ChangeRecorder.requireTransaction();
+        BusinessValidations.requireNotNull(tenantId, "业务事件的租户 ID 和分区键不能为空");
+        BusinessValidations.requireNotNull(eventKey, "业务事件的租户 ID 和分区键不能为空");
+        BusinessValidations.requireNotNull(event, "业务事件内容不能为空");
+        Transactions.requireActive();
         String json = EnvelopeCodec.writePayload(event);
         try {
             EnvelopeCodec.readPayload(json, Map.class);

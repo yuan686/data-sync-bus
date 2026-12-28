@@ -8,6 +8,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -23,6 +24,9 @@ public final class NotificationInboxStore {
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     }
 
+    /**
+     * 创建绑定业务数据源的事务模板
+     */
     public TransactionTemplate transaction() {
         return transaction;
     }
@@ -41,18 +45,24 @@ public final class NotificationInboxStore {
         }
     }
 
+    /** 同一事件的一组通知动作在单条批量 INSERT 中写入，避免循环内逐条访问数据库。 */
     public void enqueue(String subscriber, String domain, String eventId, List<PendingAction> actions) {
+        if (actions.isEmpty()) {
+            return;
+        }
+        List<Object[]> args = new ArrayList<>(actions.size());
         for (PendingAction pending : actions) {
             NotificationAction action = pending.action();
-            jdbc.update("""
-                            INSERT INTO bus_notification_intent
-                                (intent_id, subscriber, domain, event_id, action_key, channel,
-                                 ordering_key, payload_json, status)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
-                            """,
-                    pending.intentId(), subscriber, domain, eventId, action.key(), action.channel(),
-                    action.orderingKey(), EnvelopeCodec.writePayload(action.payload()));
+            args.add(new Object[]{pending.intentId(), subscriber, domain, eventId, action.key(), action.channel(),
+                    action.orderingKey(), EnvelopeCodec.writePayload(action.payload()),
+                    NotificationIntentStatus.PENDING.name()});
         }
+        jdbc.batchUpdate("""
+                        INSERT INTO bus_notification_intent
+                            (intent_id, subscriber, domain, event_id, action_key, channel,
+                             ordering_key, payload_json, status)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """, args);
     }
 
     /**

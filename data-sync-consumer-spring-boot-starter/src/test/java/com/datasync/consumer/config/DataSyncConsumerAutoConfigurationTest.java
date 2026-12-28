@@ -5,7 +5,7 @@ import com.datasync.consumer.ConsumeLogCallback;
 import com.datasync.consumer.DataSyncConsumers;
 import com.datasync.consumer.DefaultConsumeLogCallback;
 import com.datasync.consumer.MirrorDefinition;
-import com.datasync.consumer.internal.ConsumerProperties;
+import com.datasync.consumer.ConsumerProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.CompositeHealthContributor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;

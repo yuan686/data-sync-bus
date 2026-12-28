@@ -4,7 +4,7 @@ import com.datasync.common.ChangeSource;
 import com.datasync.common.Operation;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.OutboxEntry;
-import com.datasync.starter.mapper.AggregateVersionMapper;
+
 import com.datasync.starter.republish.RealtimeOverrideTracker;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import com.datasync.starter.support.BusinessException;
@@ -36,11 +36,11 @@ import static org.mockito.Mockito.when;
 class OutboxWriterTest {
 
     private final SnowflakeIdGenerator ids = mock(SnowflakeIdGenerator.class);
-    private final AggregateVersionMapper versionMapper = mock(AggregateVersionMapper.class);
+    private final AggregateVersionLocker versionLocker = mock(AggregateVersionLocker.class);
     private final OutboxStore store = mock(OutboxStore.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<RealtimeOverrideTracker> overrides = mock(ObjectProvider.class);
-    private final OutboxWriter writer = new OutboxWriter(ids, versionMapper, store, overrides, "property-service", 8);
+    private final OutboxWriter writer = new OutboxWriter(ids, versionLocker, store, overrides, "property-service", 8);
 
     @AfterEach
     void clearTransaction() {
@@ -51,7 +51,7 @@ class OutboxWriterTest {
     void incrementsVersionAndWritesSnapshotInTransaction() {
         AtomicLong sequence = new AtomicLong(1000);
         when(ids.nextId()).thenAnswer(inv -> sequence.getAndIncrement());
-        when(versionMapper.incrementAndGetBatch(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(versionLocker.incrementAndGetBatch(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(Map.of(10086L, 7L, 10087L, 8L));
         beginTransaction();
 
@@ -72,14 +72,14 @@ class OutboxWriterTest {
         assertEquals(2, first.getSchemaVersion());
         assertEquals("trace-1", first.getTraceId());
         assertTrue(first.getEventId().matches("\\d+"));
-        verify(versionMapper).incrementAndGetBatch(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(versionLocker).incrementAndGetBatch(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
     void splitsLargeBatchIntoChunks() {
         AtomicLong sequence = new AtomicLong(1);
         when(ids.nextId()).thenAnswer(inv -> sequence.getAndIncrement());
-        when(versionMapper.incrementAndGetBatch(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(versionLocker.incrementAndGetBatch(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenAnswer(inv -> {
                     java.util.Collection<Long> ids = inv.getArgument(1);
                     Map<Long, Long> versions = new LinkedHashMap<>();
@@ -106,7 +106,7 @@ class OutboxWriterTest {
         SyncProperties properties = new SyncProperties();
         properties.setDomain("property");
         properties.setDomainMaxMessageBytes(Map.of("property", 32));
-        OutboxWriter bounded = new OutboxWriter(ids, versionMapper, store, overrides, "property-service", 8,
+        OutboxWriter bounded = new OutboxWriter(ids, versionLocker, store, overrides, "property-service", 8,
                 properties);
         beginTransaction();
 
@@ -115,7 +115,7 @@ class OutboxWriterTest {
                 ChangeSource.REPUBLISH, null));
 
         assertTrue(failure.getMessage().contains("超过消息上限 32 字节"));
-        verify(versionMapper, times(0)).incrementAndGetBatch(anyString(), any(), any(),
+        verify(versionLocker, times(0)).incrementAndGetBatch(anyString(), any(), any(),
                 org.mockito.ArgumentMatchers.anyInt());
         verify(store, times(0)).insert(anyCollection());
     }

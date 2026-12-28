@@ -1,5 +1,6 @@
 package com.datasync.notification.internal;
 
+import com.datasync.common.BusConstants;
 import com.datasync.common.DomainKey;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.MessageEnvelope;
@@ -7,11 +8,11 @@ import com.datasync.consumer.Change;
 import com.datasync.consumer.DefaultConsumeLogCallback;
 import com.datasync.consumer.SyncStatus;
 import com.datasync.consumer.config.DataSyncConsumerProperties;
-import com.datasync.consumer.internal.ConsumerFactory;
-import com.datasync.consumer.internal.ConsumerProperties;
-import com.datasync.consumer.internal.ConsumerWorker;
-import com.datasync.consumer.internal.SyncMeters;
-import com.datasync.consumer.internal.SyncMetrics;
+import com.datasync.consumer.ConsumerFactory;
+import com.datasync.consumer.ConsumerProperties;
+import com.datasync.consumer.ConsumerWorker;
+import com.datasync.consumer.SyncMeters;
+import com.datasync.consumer.SyncMetrics;
 import com.datasync.notification.NotificationHandler;
 import com.datasync.notification.NotificationSubscription;
 import com.datasync.notification.config.DataSyncNotificationProperties;
@@ -33,6 +34,12 @@ public final class NotificationConsumerFactory {
     private NotificationConsumerFactory() {
     }
 
+    /**
+     * 按配置创建通知消费端入口并校验通知处理器定义
+     * @param properties 配置属性
+     * @param applicationName 应用名称
+     * @param registry 注册表或指标注册表
+     */
     public static NotificationConsumers create(DataSyncNotificationProperties properties, String applicationName,
                                             DataSyncConsumerProperties consumerProperties, NotificationInboxStore store,
                                             List<? extends NotificationHandler<?>> handlers, boolean externalEnabled,
@@ -82,7 +89,7 @@ public final class NotificationConsumerFactory {
                 ? properties.getBootstrapServers() : consumerProperties.getBootstrapServers());
         consumer.setKafkaProperties(consumerProperties.kafkaPropertiesFor(domain.name()));
         consumer.setTopic(StringUtils.hasText(config.getTopic())
-                ? config.getTopic() : "bus.v1." + domain.name());
+                ? config.getTopic() : DomainKey.defaultTopic(domain.name()));
         consumer.setGroupId(StringUtils.hasText(config.getGroupId()) ? config.getGroupId()
                 : (StringUtils.hasText(applicationName)
                 ? applicationName + ".notification." + subscription.name() : null));
@@ -126,7 +133,7 @@ public final class NotificationConsumerFactory {
         if (schemaVersion != null && schemaVersion >= MessageEnvelope.SCHEMA_VERSION_ID) {
             throw new IllegalArgumentException("可靠通知只接受 PAYLOAD 信封，实际 schemaVersion=" + schemaVersion);
         }
-        return Change.of(envelope, () -> EnvelopeCodec.readPayload("{}", type),
-                payload -> handler.isDeleted(payload) ? 1 : 0);
+        return Change.of(envelope, () -> EnvelopeCodec.readEmptyPayload(type),
+                payload -> handler.isDeleted(payload) ? BusConstants.DELETED : BusConstants.NOT_DELETED);
     }
 }

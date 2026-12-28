@@ -1,11 +1,14 @@
-package com.datasync.consumer.internal;
+package com.datasync.consumer;
 
+import com.datasync.common.BusConstants;
+import com.datasync.consumer.internal.RetryPolicy;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -26,10 +29,19 @@ public final class ConsumerFactory {
             ConsumerConfig.MAX_POLL_RECORDS_CONFIG,
             ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,
             ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG);
+    private static final String OFFSET_RESET_EARLIEST = "earliest";
+    private static final String OFFSET_RESET_LATEST = "latest";
+    private static final Duration MIN_RETRY_BACKOFF = Duration.ofSeconds(1);
+    private static final long DEFAULT_MAX_POLL_INTERVAL_MS = 300_000L;
 
     private ConsumerFactory() {
     }
 
+    /**
+     * 校验消费端必填项、保留 Kafka 属性及重试预算是否小于轮询超时
+     * @param properties 配置属性
+     * @param prefix 配置前缀，用于错误提示
+     */
     public static void validate(ConsumerProperties properties, String prefix) {
         if (!StringUtils.hasText(properties.getBootstrapServers())) {
             throw new IllegalStateException("数据同步配置不完整：" + prefix
@@ -43,40 +55,49 @@ public final class ConsumerFactory {
             throw new IllegalStateException("数据同步配置不完整：" + prefix
                     + ".topic 不能为空，请指定要订阅的主题");
         }
-        if (properties.getBatchSize() < 1 || properties.getBatchSize() > 1000) {
-            throw new IllegalStateException(prefix + ".batch-size 应在 1 到 1000 之间，当前配置为 "
-                    + properties.getBatchSize());
+        if (properties.getBatchSize() < 1 || properties.getBatchSize() > BusConstants.MAX_BATCH_SIZE) {
+            throw new IllegalStateException(prefix + ".batch-size 应在 1 到 " + BusConstants.MAX_BATCH_SIZE
+                    + " 之间，当前配置为 " + properties.getBatchSize());
         }
-        if (properties.getMaxAttempts() < 1 || properties.getMaxAttempts() > 100) {
-            throw new IllegalStateException(prefix + ".max-attempts 应在 1 到 100 之间，当前配置为 "
-                    + properties.getMaxAttempts());
+        if (properties.getMaxAttempts() < 1 || properties.getMaxAttempts() > BusConstants.MAX_ATTEMPTS) {
+            throw new IllegalStateException(prefix + ".max-attempts 应在 1 到 " + BusConstants.MAX_ATTEMPTS
+                    + " 之间，当前配置为 " + properties.getMaxAttempts());
         }
         if (properties.getAlertAfterFailures() < 1) {
             throw new IllegalStateException(prefix + ".alert-after-failures 必须大于等于 1");
         }
-        if (properties.getConcurrency() < 1 || properties.getConcurrency() > 64) {
-            throw new IllegalStateException(prefix + ".concurrency 应在 1 到 64 之间，当前配置为 "
-                    + properties.getConcurrency());
+        if (properties.getConcurrency() < 1 || properties.getConcurrency() > BusConstants.MAX_CONCURRENCY) {
+            throw new IllegalStateException(prefix + ".concurrency 应在 1 到 " + BusConstants.MAX_CONCURRENCY
+                    + " 之间，当前配置为 " + properties.getConcurrency());
         }
         if (properties.isRebuild() && properties.getConcurrency() > 1) {
             throw new IllegalStateException(prefix + " 的 rebuild=true 必须使用 concurrency=1；"
                     + "重建会重置该消费组的位点，不能让多个消费者并发启动");
         }
         if (properties.getRetryBackoffMax() == null
-                || properties.getRetryBackoffMax().compareTo(java.time.Duration.ofSeconds(1)) < 0) {
+                || properties.getRetryBackoffMax().compareTo(MIN_RETRY_BACKOFF) < 0) {
             throw new IllegalStateException(prefix + ".retry-backoff-max 不得小于 1 秒，"
                     + "它只限制单次等待；尝试次数请配置 max-attempts");
         }
         if (properties.getPollTimeout() == null || properties.getPollTimeout().isNegative()) {
             throw new IllegalStateException(prefix + ".poll-timeout 不能为负数，请检查消费轮询超时配置");
         }
-        if (properties.getGroupId().length() > 128 || properties.getTopic().length() > 128) {
-            throw new IllegalStateException(prefix + " 的 group-id 与 topic 长度不得超过 128 个字符");
+        if (properties.getGroupId().length() > BusConstants.MAX_NAME_LENGTH
+                || properties.getTopic().length() > BusConstants.MAX_NAME_LENGTH) {
+            throw new IllegalStateException(prefix + " 的 group-id 与 topic 长度不得超过 "
+                    + BusConstants.MAX_NAME_LENGTH + " 个字符");
         }
-        if (!"earliest".equals(properties.getAutoOffsetReset()) && !"latest".equals(properties.getAutoOffsetReset())) {
+        if (!OFFSET_RESET_EARLIEST.equals(properties.getAutoOffsetReset())
+                && !OFFSET_RESET_LATEST.equals(properties.getAutoOffsetReset())) {
             throw new IllegalStateException(prefix + ".auto-offset-reset 只支持 earliest 或 latest，当前="
                     + properties.getAutoOffsetReset());
         }
+        validateKafkaProperties(properties, prefix);
+        validatePollBudget(properties, prefix);
+    }
+
+    /** 校验调用方附加的 Kafka 原生属性不与 starter 统一管理的配置冲突。 */
+    private static void validateKafkaProperties(ConsumerProperties properties, String prefix) {
         for (String key : properties.getKafkaProperties().keySet()) {
             if (RESERVED_KAFKA_PROPERTIES.contains(key)) {
                 throw new IllegalStateException(prefix + ".kafka-properties 不允许覆盖 " + key
@@ -88,7 +109,6 @@ public final class ConsumerFactory {
             throw new IllegalStateException(prefix + ".concurrency 大于 1 时不能配置 "
                     + ConsumerConfig.GROUP_INSTANCE_ID_CONFIG + "；同组多个消费者必须使用不同的静态成员 ID");
         }
-        validatePollBudget(properties, prefix);
     }
 
     /**
@@ -96,7 +116,7 @@ public final class ConsumerFactory {
      * 业务处理本身的耗时仍需由接入方控制在该间隔内。
      */
     private static void validatePollBudget(ConsumerProperties properties, String prefix) {
-        long maxPollIntervalMs = 300_000L;
+        long maxPollIntervalMs = DEFAULT_MAX_POLL_INTERVAL_MS;
         String configured = properties.getKafkaProperties().get(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG);
         if (StringUtils.hasText(configured)) {
             try {

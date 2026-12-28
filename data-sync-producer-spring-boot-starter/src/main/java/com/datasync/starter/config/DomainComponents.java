@@ -35,7 +35,8 @@ public class DomainComponents {
     public DomainComponents(String domain, DataDomain<?> dataDomain, OutboxNotification notification, ChangeRecorder recorder,
                             RelayWorker worker, DeliveryMonitor monitor, BackfillExecutor executor,
                             OutboxCleaner cleaner, RepublishService republish) {
-        this(domain, dataDomain, notification, recorder, worker, monitor, executor, cleaner, republish, null, 8);
+        this(domain, dataDomain, notification, recorder, worker, monitor, executor, cleaner, republish, null,
+                SyncProperties.Publisher.DEFAULT_SHARD_COUNT);
     }
 
     public DomainComponents(String domain, DataDomain<?> dataDomain, OutboxNotification notification, ChangeRecorder recorder,
@@ -54,6 +55,9 @@ public class DomainComponents {
         this.shardCount = shardCount;
     }
 
+    /**
+     * 返回该组组件对应的数据域名称
+     */
     public String domain() {
         return domain;
     }
@@ -63,30 +67,57 @@ public class DomainComponents {
         return dataDomain;
     }
 
+    /**
+     * 返回该域的变更记录器
+     */
     public ChangeRecorder recorder() {
         return recorder;
     }
 
+    /**
+     * 返回该域的重发服务
+     * @return 该域的重发服务
+     */
     public RepublishService republish() {
         return republish;
     }
 
+    /**
+     * 返回该域的分片 relay 工作线程列表
+     * @return 分片 relay 工作线程列表
+     */
     public List<RelayWorker> workers() {
         return worker == null || !running ? List.of() : List.of(worker);
     }
 
+    /**
+     * 返回该域的投递监控列表
+     * @return 投递监控列表
+     */
     public List<DeliveryMonitor> monitors() {
         return monitor == null || !running ? List.of() : List.of(monitor);
     }
 
+    /**
+     * 返回该域的回填执行器列表
+     * @return 回填执行器列表
+     */
     public List<BackfillExecutor> executors() {
         return executor == null || !running ? List.of() : List.of(executor);
     }
 
+    /**
+     * 返回该域的 outbox 清理器列表
+     * @return outbox 清理器列表
+     */
     public List<OutboxCleaner> cleaners() {
         return cleaner == null || !running ? List.of() : List.of(cleaner);
     }
 
+    /**
+     * 返回该域的投递组件是否处于运行状态
+     * @return 组件是否处于运行状态
+     */
     public boolean running() {
         return running;
     }
@@ -96,6 +127,9 @@ public class DomainComponents {
         return worker != null;
     }
 
+    /**
+     * 启动该域的全部 relay、监控与回填组件
+     */
     public void start() {
         if (running) {
             return;
@@ -114,6 +148,9 @@ public class DomainComponents {
         running = true;
     }
 
+    /**
+     * 停止该域的全部投递组件并释放锁资源
+     */
     public void stop() {
         if (worker != null) {
             worker.stop();

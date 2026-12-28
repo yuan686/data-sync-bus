@@ -30,8 +30,8 @@ class ProducerSchemaResourcesTest {
                 "004-bus-dead-letter.sql", "005-bus-republish-batch.sql"}) {
             String sql = new ClassPathResource("META-INF/data-sync/" + name)
                     .getContentAsString(StandardCharsets.UTF_8);
-            assertFalse(sql.contains("created_by"), name);
-            assertFalse(sql.contains("updated_by"), name);
+            assertTrue(sql.contains("created_by"), name);
+            assertTrue(sql.contains("updated_by"), name);
         }
         String definition = ProducerSchemaInitializer.definition(outbox, "bus_outbox", "001-bus-outbox.sql");
         assertTrue(definition.contains("idx_aggregate_open"));

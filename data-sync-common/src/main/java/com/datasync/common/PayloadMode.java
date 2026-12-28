@@ -1,7 +1,5 @@
 package com.datasync.common;
 
-import java.util.Locale;
-
 /**
  * 按域投递模式。
  *
@@ -30,7 +28,7 @@ public enum PayloadMode {
             return PAYLOAD;
         }
         try {
-            return PayloadMode.valueOf(value.trim().toUpperCase(Locale.ROOT));
+            return EnumValues.parse(PayloadMode.class, value);
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("payload-mode 只允许 PAYLOAD 或 ID：" + value);
         }
@@ -55,6 +53,25 @@ public enum PayloadMode {
      */
     public String defaultTopic(String domain) {
         return DomainKey.defaultTopic(domain);
+    }
+
+    /**
+     * 校验信封 {@code schemaVersion} 与当前解析模式一致。
+     *
+     * @param schemaVersion 信封版本；PAYLOAD 下为空视为兼容旧消息
+     * @throws IllegalArgumentException 版本与模式不匹配
+     */
+    public void requireCompatible(Integer schemaVersion) {
+        if (idMode()) {
+            if (!Integer.valueOf(MessageEnvelope.SCHEMA_VERSION_ID).equals(schemaVersion)) {
+                throw new IllegalArgumentException("ID 模式只接受 schemaVersion="
+                        + MessageEnvelope.SCHEMA_VERSION_ID + "，实际=" + schemaVersion);
+            }
+            return;
+        }
+        if (schemaVersion != null && schemaVersion >= MessageEnvelope.SCHEMA_VERSION_ID) {
+            throw new IllegalArgumentException("PAYLOAD 模式拒绝 schemaVersion=" + schemaVersion);
+        }
     }
 
     /**

@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS bus_notification_intent (
     created_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     sent_time DATETIME(3) NULL,
+
+    is_deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    created_by BIGINT DEFAULT NULL COMMENT '创建人',
+    updated_by BIGINT DEFAULT NULL COMMENT '更新人',
     PRIMARY KEY (id),
     UNIQUE KEY uk_bus_notification_intent_id (intent_id),
     UNIQUE KEY uk_bus_notification_action (subscriber, domain, event_id, action_key),

@@ -23,6 +23,10 @@ public class RepublishBatch {
     public static final String TRIGGER_SCHEDULED = "SCHEDULED";
     /** 手动重发。 */
     public static final String TRIGGER_MANUAL = "MANUAL";
+    /** 不限制夜间窗口。 */
+    public static final int NIGHT_ONLY_FALSE = 0;
+    /** 仅夜间窗口执行。 */
+    public static final int NIGHT_ONLY_TRUE = 1;
 
     @TableId(value = "id", type = IdType.INPUT)
     private Long id;

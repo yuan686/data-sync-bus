@@ -15,7 +15,7 @@ public final class NotificationService {
 
     /**
      * @param intentId 通知意图 ID
-     * @return 状态；不存在时为 {@code null}
+     * @return 通知意图当前状态，不存在时返回 null
      */
     public String status(String intentId) {
         return store.status(intentId);

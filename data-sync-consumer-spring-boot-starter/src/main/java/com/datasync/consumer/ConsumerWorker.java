@@ -1,11 +1,7 @@
-package com.datasync.consumer.internal;
+package com.datasync.consumer;
 
-import com.datasync.consumer.Change;
-import com.datasync.consumer.ConsumeLogCallback;
-import com.datasync.consumer.ConsumedBatch;
-import com.datasync.consumer.ConsumedMessage;
-import com.datasync.consumer.DefaultConsumeLogCallback;
-import com.datasync.consumer.SyncStatus;
+import com.datasync.common.Texts;
+import com.datasync.consumer.internal.RetryPolicy;
 
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
@@ -46,8 +42,11 @@ public class ConsumerWorker implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(ConsumerWorker.class);
     private static final long CHECK_INTERVAL_MS = 1000;
-    private static final int ERROR_MAX_LENGTH = 500;
     private static final int LOG_ID_LIMIT = 20;
+    private static final long MIN_TOPIC_WAIT_MS = 200L;
+    private static final long STOP_WAIT_MS = 10_000L;
+    private static final long FORCE_STOP_WAIT_MS = 1_000L;
+    private static final long STOP_WAIT_SECONDS = STOP_WAIT_MS / 1000;
 
     private final ConsumerProperties properties;
     private final String name;
@@ -103,10 +102,10 @@ public class ConsumerWorker implements SmartLifecycle {
                     if (!initialized && !initCatchUp(c)) {
                         continue;
                     }
-            ConsumerRecords<String, String> records = c.poll(properties.getPollTimeout());
-            if (!records.isEmpty() && !handle(c, records)) {
-                continue;
-            }
+                    ConsumerRecords<String, String> records = c.poll(properties.getPollTimeout());
+                    if (!records.isEmpty() && !handle(c, records)) {
+                        continue;
+                    }
                     periodic(c);
                 }
             } catch (WakeupException e) {
@@ -120,7 +119,7 @@ public class ConsumerWorker implements SmartLifecycle {
                 if (!running) {
                     return;
                 }
-                int failures = status.onFailure(brief(e));
+                int failures = status.onFailure(Texts.errorSummary(e));
                 log.error("{}告警 消费者异常，重建消费者 consecutiveFailures={}", name, failures, e);
                 if (!sleep(retryPolicy.backoffMs(failures))) {
                     return;
@@ -139,7 +138,7 @@ public class ConsumerWorker implements SmartLifecycle {
                 log.info("{} → topic {} 尚未就绪，等待创建", name, properties.getTopic());
                 topicWaitLogged = true;
             }
-            if (!sleep(Math.max(200L, properties.getPollTimeout().toMillis()))) {
+            if (!sleep(Math.max(MIN_TOPIC_WAIT_MS, properties.getPollTimeout().toMillis()))) {
                 throw new InterruptedException();
             }
             return false;
@@ -181,14 +180,18 @@ public class ConsumerWorker implements SmartLifecycle {
             firstOffsets.put(tp, list.get(0).offset());
             commit.put(tp, new OffsetAndMetadata(list.get(list.size() - 1).offset() + 1));
         }
-        List<Change<?>> changes = new ArrayList<>();
+        List<Change<?>> changes;
         List<Received> received;
         try {
             received = parse(records);
-            changes = changesOf(received);
+            List<Change<?>> parsedChanges = new ArrayList<>(received.size());
+            for (Received item : received) {
+                parsedChanges.add(item.change());
+            }
+            changes = parsedChanges;
             upsert(changes);
         } catch (RuntimeException e) {
-            int failures = status.onFailure(brief(e));
+            int failures = status.onFailure(Texts.errorSummary(e));
             failedAttempts++;
             if (!retryPolicy.canRetry(failedAttempts)) {
                 suspend(c, firstOffsets, failures, e);
@@ -210,7 +213,7 @@ public class ConsumerWorker implements SmartLifecycle {
             return false;
         }
         notifyReceived(received);
-        notifyBatch(records.count(), idsOf(received));
+        notifyBatch(records.count(), received.stream().map(item -> item.change().getId()).toList());
         processed.putAll(commit);
         commitOffsets(c, commit);
         status.onSuccess();
@@ -291,7 +294,7 @@ public class ConsumerWorker implements SmartLifecycle {
         if (!assigned.isEmpty()) {
             c.pause(assigned);
         }
-        String reason = brief(cause);
+        String reason = Texts.errorSummary(cause);
         status.markSuspended(reason);
         metrics.onSuspended(failedAttempts);
         log.error("{}告警 当前批已尝试 {} 次仍未成功，连续失败 {} 次，已暂停分区并保留位点。"
@@ -374,22 +377,6 @@ public class ConsumerWorker implements SmartLifecycle {
         }
     }
 
-    private static List<Long> idsOf(List<Received> received) {
-        List<Long> ids = new ArrayList<>(received.size());
-        for (Received item : received) {
-            ids.add(item.change().getId());
-        }
-        return ids;
-    }
-
-    private static List<Change<?>> changesOf(List<Received> received) {
-        List<Change<?>> changes = new ArrayList<>(received.size());
-        for (Received item : received) {
-            changes.add(item.change());
-        }
-        return changes;
-    }
-
     private record Received(ConsumerRecord<String, String> record, Change<?> change) {
     }
 
@@ -437,11 +424,6 @@ public class ConsumerWorker implements SmartLifecycle {
         }
     }
 
-    private static String brief(Throwable e) {
-        String text = e.getClass().getSimpleName() + ": " + e.getMessage();
-        return text.length() > ERROR_MAX_LENGTH ? text.substring(0, ERROR_MAX_LENGTH) : text;
-    }
-
     @Override
     public synchronized void start() {
         if (running) {
@@ -467,11 +449,11 @@ public class ConsumerWorker implements SmartLifecycle {
         Thread current = worker;
         if (current != null) {
             try {
-                current.join(10000);
+                current.join(STOP_WAIT_MS);
                 if (current.isAlive()) {
-                    log.warn("{} → 10 秒内未停止，中断消费线程", name);
+                    log.warn("{} → {} 秒内未停止，中断消费线程", name, STOP_WAIT_SECONDS);
                     current.interrupt();
-                    current.join(1000);
+                    current.join(FORCE_STOP_WAIT_MS);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

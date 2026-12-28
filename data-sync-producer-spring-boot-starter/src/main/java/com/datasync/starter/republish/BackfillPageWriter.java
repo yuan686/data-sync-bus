@@ -1,16 +1,19 @@
 package com.datasync.starter.republish;
 
+import com.datasync.common.Batches;
+import com.datasync.common.BusConstants;
 import com.datasync.common.ChangeSource;
 import com.datasync.common.EnvelopeCodec;
 import com.datasync.common.Operation;
 import com.datasync.common.PayloadMode;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.domain.DataDomain;
+import com.datasync.starter.domain.DomainSnapshots;
 import com.datasync.starter.entity.RepublishBatch;
 import com.datasync.starter.outbox.OutboxWrite;
 import com.datasync.starter.outbox.OutboxWriter;
+import com.datasync.starter.support.Transactions;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -29,8 +32,6 @@ public class BackfillPageWriter {
 
     /** 单事务内跳过空租户/空范围的上限，避免无界循环。 */
     static final int MAX_EMPTY_STEPS = 1000;
-    /** 回查快照的 IN 上限。 */
-    private static final int SNAPSHOT_CHUNK = 500;
 
     private final OutboxWriter outboxWriter;
     private final RepublishMapper batchMapper;
@@ -122,21 +123,21 @@ public class BackfillPageWriter {
         Set<Long> skip = batch.getWatermarkStart() == null ? Set.of()
                 : overrides.overridesSince(domain, batch.getWatermarkStart().atZone(zone)
                         .toInstant().toEpochMilli());
-        List<Long> candidates = page.stream().filter(id -> !skip.contains(id)).distinct().sorted().toList();
+        List<Long> candidates = Batches.sortedDistinct(page.stream().filter(id -> !skip.contains(id)).toList());
         if (candidates.isEmpty()) {
             return 0;
         }
-        if (!TransactionSynchronizationManager.isActualTransactionActive() && tx == null) {
-            throw new IllegalStateException("写 outbox 必须处于真实事务内，请先开启业务事务");
+        if (tx == null) {
+            Transactions.requireTransactionActive();
         }
         outboxWriter.lockVersions(domain, candidates);
         Map<Long, OutboxWrite> items = new LinkedHashMap<>();
         if (payloadMode.idMode()) {
             for (Long aggregateId : candidates) {
-                items.put(aggregateId, new OutboxWrite(Operation.SNAPSHOT, "{}"));
+                items.put(aggregateId, new OutboxWrite(Operation.SNAPSHOT, BusConstants.EMPTY_OBJECT_JSON));
             }
         } else {
-            Map<Long, ?> current = loadSnapshots(dataDomain, candidates);
+            Map<Long, ?> current = DomainSnapshots.load(dataDomain, candidates);
             for (Long aggregateId : candidates) {
                 Object snapshot = current.get(aggregateId);
                 if (snapshot == null) {
@@ -149,14 +150,5 @@ public class BackfillPageWriter {
             return 0;
         }
         return outboxWriter.write(domain, tenantId, items, ChangeSource.REPUBLISH, null);
-    }
-
-    private static Map<Long, ?> loadSnapshots(DataDomain<?> dataDomain, List<Long> ids) {
-        Map<Long, Object> loaded = new LinkedHashMap<>();
-        for (int from = 0; from < ids.size(); from += SNAPSHOT_CHUNK) {
-            List<Long> chunk = ids.subList(from, Math.min(from + SNAPSHOT_CHUNK, ids.size()));
-            loaded.putAll(dataDomain.loadSnapshot(chunk));
-        }
-        return loaded;
     }
 }

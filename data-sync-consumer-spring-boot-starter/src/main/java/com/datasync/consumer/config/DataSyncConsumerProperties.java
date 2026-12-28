@@ -1,7 +1,8 @@
 package com.datasync.consumer.config;
 
+import com.datasync.common.BusConstants;
 import com.datasync.common.PayloadMode;
-import com.datasync.consumer.internal.ConsumerProperties;
+import com.datasync.consumer.ConsumerProperties;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
@@ -30,9 +31,9 @@ public class DataSyncConsumerProperties {
     /** 追加 Kafka Consumer 原生配置。提交方式、起始位点、反序列化器与 {@code max.poll.records} 由 starter 固定。 */
     private Map<String, String> kafkaProperties = new LinkedHashMap<>();
     /** 单批拉取条数，1~1000。默认 500。 */
-    private int batchSize = 500;
+    private int batchSize = BusConstants.CHUNK_SIZE;
     /** 单条记录的最大尝试次数，包含首次尝试。耗尽后暂停分区，不跳过。默认 8。 */
-    private int maxAttempts = 8;
+    private int maxAttempts = BusConstants.DEFAULT_MAX_ATTEMPTS;
     /** 单次退避上限，不得小于 1 秒；只限制等待时间，不决定尝试次数。默认 30 秒。 */
     private Duration retryBackoffMax = Duration.ofSeconds(30);
     /** 连续失败告警阈值。默认 5。 */
@@ -83,7 +84,7 @@ public class DataSyncConsumerProperties {
          * 仅当消息 {@code schemaVersion=3} 且由消费端自行回查时才设为 {@code ID}，并须提供 {@code SnapshotLoader}。
          * 当前生产端 starter 投递的信封固定为 {@code schemaVersion=2}，接入时保持默认即可。
          */
-        private String payloadMode = "PAYLOAD";
+        private String payloadMode = PayloadMode.PAYLOAD.name();
     }
 
     /**

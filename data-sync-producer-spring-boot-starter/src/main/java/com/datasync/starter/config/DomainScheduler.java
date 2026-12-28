@@ -17,6 +17,11 @@ import java.time.ZoneId;
  */
 public class DomainScheduler implements SmartLifecycle {
 
+    private static final long TICK_INITIAL_DELAY_SECONDS = 10;
+    private static final Duration TICK_INTERVAL = Duration.ofSeconds(1);
+    private static final long SWEEP_INITIAL_DELAY_SECONDS = 5;
+    private static final Duration SWEEP_INTERVAL = Duration.ofSeconds(5);
+
     private final SyncProperties properties;
     private final ThreadPoolTaskScheduler scheduler;
     private final Runnable createScheduledBatch;
@@ -40,9 +45,10 @@ public class DomainScheduler implements SmartLifecycle {
         scheduler.initialize();
         scheduleCron(createScheduledBatch, properties.getRepublish().getCron());
         scheduleCron(clean, properties.getCleanup().getCron());
-        scheduler.scheduleWithFixedDelay(tick, Instant.now().plusSeconds(10), Duration.ofSeconds(1));
+        scheduler.scheduleWithFixedDelay(tick, Instant.now().plusSeconds(TICK_INITIAL_DELAY_SECONDS), TICK_INTERVAL);
         // 回收过期 INFLIGHT 租约，兜底线程崩溃导致的永久占用。
-        scheduler.scheduleWithFixedDelay(sweep, Instant.now().plusSeconds(5), Duration.ofSeconds(5));
+        scheduler.scheduleWithFixedDelay(sweep, Instant.now().plusSeconds(SWEEP_INITIAL_DELAY_SECONDS),
+                SWEEP_INTERVAL);
         running = true;
     }
 

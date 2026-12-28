@@ -18,7 +18,12 @@ import java.util.regex.Pattern;
 public record DomainKey<P>(String name, Class<P> payloadType) {
 
     /** 长度上限与 bus_outbox.domain 列一致。 */
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,32}");
+    private static final int MAX_NAME_LENGTH = 32;
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1," + MAX_NAME_LENGTH + "}");
+    /** PAYLOAD 与当前 Kafka 投递共用的 topic 前缀。 */
+    private static final String PAYLOAD_TOPIC_PREFIX = "bus.v1.";
+    /** 历史预留的 ID 模式 topic 前缀。 */
+    private static final String ID_TOPIC_PREFIX = "bus.v3.";
 
     /**
      * 校验域名与内容类型。
@@ -39,7 +44,7 @@ public record DomainKey<P>(String name, Class<P> payloadType) {
      * @return {@code bus.v1.{domain}}
      */
     public static String defaultTopic(String domain) {
-        return "bus.v1." + domain;
+        return PAYLOAD_TOPIC_PREFIX + domain;
     }
 
     /**
@@ -50,7 +55,7 @@ public record DomainKey<P>(String name, Class<P> payloadType) {
      * @return {@code bus.v3.{domain}}
      */
     public static String defaultIdTopic(String domain) {
-        return "bus.v3." + domain;
+        return ID_TOPIC_PREFIX + domain;
     }
 
     /**

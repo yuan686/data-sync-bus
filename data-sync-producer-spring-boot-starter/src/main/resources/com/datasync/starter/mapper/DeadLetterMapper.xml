@@ -12,6 +12,19 @@
              #{attempts}, #{failReason}, 0)
     </insert>
 
+    <insert id="batchInsert">
+        INSERT INTO bus_dead_letter
+            (id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
+             payload_json, schema_version, trace_id, shard, attempts, fail_reason, replay_status)
+        VALUES
+        <foreach collection="rows" item="letter" separator=",">
+            (#{letter.id}, #{letter.eventId}, #{letter.domain}, #{letter.tenantId}, #{letter.aggregateId},
+             #{letter.aggregateVersion}, #{letter.op}, #{letter.source}, #{letter.payloadJson},
+             #{letter.schemaVersion}, #{letter.traceId}, #{letter.shard}, #{letter.attempts},
+             #{letter.failReason}, 0)
+        </foreach>
+    </insert>
+
     <select id="listPending" resultType="com.datasync.starter.entity.DeadLetter">
         SELECT id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
                payload_json, schema_version, trace_id, shard, attempts, fail_reason, replay_status

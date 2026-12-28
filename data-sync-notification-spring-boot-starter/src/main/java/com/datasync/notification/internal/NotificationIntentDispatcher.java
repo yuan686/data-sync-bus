@@ -1,6 +1,9 @@
 package com.datasync.notification.internal;
 
+import com.datasync.common.Backoffs;
+import com.datasync.common.Texts;
 import com.datasync.notification.DeliveryResult;
+import com.datasync.notification.NotificationAction;
 import com.datasync.notification.NotificationSender;
 import com.datasync.notification.NotificationTask;
 import com.datasync.notification.config.DataSyncNotificationProperties;
@@ -8,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -24,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class NotificationIntentDispatcher implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationIntentDispatcher.class);
+    private static final int MIN_IDLE_POLL_MS = 10;
+    private static final long STOP_WAIT_MS = 5_000L;
+    private static final long FORCE_STOP_WAIT_MS = 1_000L;
 
     private final DataSyncNotificationProperties.Dispatch config;
     private final NotificationIntentStore store;
@@ -42,8 +47,9 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
         Set<String> idempotent = new LinkedHashSet<>();
         for (NotificationSender sender : senders) {
             String channel = sender.channel();
-            if (channel == null || channel.isBlank() || channel.length() > 64) {
-                throw new IllegalStateException("NotificationSender.channel() 不能为空且长度不能超过 64");
+            if (channel == null || channel.isBlank() || channel.length() > NotificationAction.MAX_CHANNEL_LENGTH) {
+                throw new IllegalStateException("NotificationSender.channel() 不能为空且长度不能超过 "
+                        + NotificationAction.MAX_CHANNEL_LENGTH);
             }
             if (indexed.putIfAbsent(channel, sender) != null) {
                 throw new IllegalStateException("通知渠道重复注册：" + channel);
@@ -86,7 +92,7 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
         try {
             result = sender.send(task);
         } catch (RuntimeException e) {
-            result = DeliveryResult.unknown("渠道调用异常，无法判断是否已受理：" + brief(e));
+            result = DeliveryResult.unknown("渠道调用异常，无法判断是否已受理：" + Texts.errorSummary(e));
         }
         if (result == null) {
             result = DeliveryResult.unknown("渠道适配器返回空结果");
@@ -134,15 +140,7 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
     long backoffMs(int attempts) {
         long base = Math.max(0, config.getRetryBaseDelay().toMillis());
         long max = Math.max(base, config.getRetryMaxDelay().toMillis());
-        long multiplier = 1L << Math.min(Math.max(attempts - 1, 0), 20);
-        if (base == 0) {
-            return 0;
-        }
-        return base > max / multiplier ? max : Math.min(base * multiplier, max);
-    }
-
-    private static String brief(RuntimeException e) {
-        return e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        return Backoffs.exponentialMs(base, max, attempts);
     }
 
     @Override
@@ -162,11 +160,11 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
     }
 
     private void loop(int index, long runId) {
-        Duration idle = config.getPollInterval();
+        long idleWaitMs = Math.max(MIN_IDLE_POLL_MS, config.getPollInterval().toMillis());
         while (active(runId)) {
             try {
                 if (!dispatchOnce()) {
-                    Thread.sleep(Math.max(10, idle.toMillis()));
+                    Thread.sleep(idleWaitMs);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -177,7 +175,7 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
                 }
                 log.error("通知执行器线程 {} 异常，稍后重试", index, e);
                 try {
-                    Thread.sleep(Math.max(10, idle.toMillis()));
+                    Thread.sleep(idleWaitMs);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return;
@@ -193,7 +191,7 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
         boolean interrupted = false;
         for (Thread worker : workers) {
             try {
-                worker.join(5000);
+                worker.join(STOP_WAIT_MS);
             } catch (InterruptedException e) {
                 interrupted = true;
                 break;
@@ -207,7 +205,7 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
         for (Thread worker : workers) {
             if (worker.isAlive()) {
                 try {
-                    worker.join(1000);
+                    worker.join(FORCE_STOP_WAIT_MS);
                 } catch (InterruptedException e) {
                     interrupted = true;
                     break;
