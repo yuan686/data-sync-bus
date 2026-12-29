@@ -27,7 +27,7 @@
 
 | 扩展点 | 类型 | 说明 |
 |---|---|---|
-| `DomainKey<P>` | 值对象 | 数据域标识（正则 `[A-Za-z0-9_-]{1,32}`）、topic、消息上限、载荷类型等契约；各模块以它关联事件类型 |
+| `DomainKey<P>` | 值对象 | 数据域标识（正则 `[A-Za-z0-9_-]{1,32}`）、默认 topic 与载荷类型 `P` 的契约；消息上限不在 `DomainKey` 中，而在 `bus.publisher.max-message-bytes` / `bus.domain-max-message-bytes.<domain>` |
 | `MessageEnvelope<P>` | 线协议 | v2 信封，所有集成方按此解析；不兼容变更需升 `schemaVersion` |
 | `EnvelopeCodec` | 编解码工具 | 自有 Jackson 配置，忽略未知字段、ISO 日期；消费端与生产端共用 |
 | `Operation` / `ChangeSource` / `PayloadMode` | 枚举 | 操作类型、变更来源、载荷模式 |
@@ -44,7 +44,7 @@
 | 快照读取 | 实现 `TenantSnapshotReader<P>` + MyBatis XML | 租户级数据域推荐方式；注意 MyBatis-Plus 租户插件下需 `@InterceptorIgnore(tenantLine = "true")` |
 | 发号器 | 注册 `SnowflakeIdGenerator` Bean（`@ConditionalOnMissingBean`） | 多实例部署必须保证 workerId/datacenterId 唯一；否则事件 ID 可能冲突 |
 | 分布式锁 | 注册 `RedissonClient` Bean | 默认按 `spring.data.redis.*` 创建；已有 Redisson 时直接复用 |
-| Kafka 客户端 | 注册 `Producer<String, String>` Bean（Bean 名 `busKafkaProducer` 或按配置） | 需符合 starter 对 `acks`、`delivery.timeout` 等的校验；可通过 `bus.kafka-properties` 注入 SASL/SSL 等 |
+| Kafka 客户端 | 注册 `Producer<String, String>` Bean（Bean 名 `busKafkaProducer` 或按配置） | 需符合 starter 对 `acks`、`delivery.timeout` 等的校验；可通过 `bus.kafka.properties` 注入 SASL/SSL 等 |
 | 事务模板 | 注册名为 `busTransactionTemplate` 的 `TransactionTemplate` | 框架用它在独立事务中写 outbox；绑定数据源模式另有 `busBoundTransactionTemplate` |
 | 死信服务 | 注册 `DeadLetterService` Bean | 可自定义重放策略、增加审计；默认保留原 `event_id` |
 | 发布入口 | 注入 `ChangePublisher` / `ChangeRecorder` / `BusinessEventPublisher` | 业务代码只通过这些入口写 outbox，不直接写表 |

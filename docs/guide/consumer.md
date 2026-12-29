@@ -8,13 +8,15 @@
 
 > 需要框架负责本地防重、事务一致与外部发送重试时，请使用可选模块 [可靠通知 Starter](/guide/notification)。`ChangeHandler` 只保证变更至少一次送达处理器，处理器可能重复执行。
 
+本页是接入与配置参考；线程模型、版本条件 UPSERT、位点提交、Rebalance 与失败恢复的完整原理见[消费端幂等与恢复](/guide/consumer-internals)。
+
 ## 1. 引入依赖
 
 ```xml
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 </dependency>
 ```
 

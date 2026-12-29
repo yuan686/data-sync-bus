@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitepress'
 
+const REPO = 'https://github.com/yuan686/data-sync-bus'
+
 export default defineConfig({
   base: '/data-sync-bus/',
   lang: 'zh-CN',
   title: 'data-sync-bus',
-  description: '业务变更总线（Spring Boot Starter）：数据同步与消息通知共用的事务内 outbox、可靠投递与消费端组件',
+  description: '基于 Spring Boot Starter 的业务变更总线：事务内 Outbox、Relay 可靠投递、幂等镜像同步与事务收件箱可靠通知',
   cleanUrls: false,
   lastUpdated: true,
   ignoreDeadLinks: false,
@@ -12,22 +14,36 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/data-sync-bus/logo.svg' }],
     ['meta', { name: 'theme-color', content: '#2563eb' }],
     ['meta', { name: 'author', content: 'yuan686' }],
-    ['meta', { property: 'og:title', content: 'data-sync-bus 文档' }],
-    ['meta', { property: 'og:description', content: '数据同步与消息通知共用的业务变更总线：机制原理、快速上手、接入与扩展指南' }]
+    ['meta', { property: 'og:title', content: 'data-sync-bus 官方文档' }],
+    ['meta', {
+      property: 'og:description',
+      content: '业务变更总线：Outbox、Relay、aggregate_version、全量回填、幂等消费与可靠通知的设计原理与接入指南'
+    }]
   ],
   themeConfig: {
     logo: '/logo.svg',
     siteTitle: 'data-sync-bus',
     nav: [
-      { text: '指南', link: '/guide/overview', activeMatch: '^/guide/(overview|architecture|quick-start)' },
+      { text: '开始使用', link: '/guide/overview', activeMatch: '^/guide/(overview|architecture|quick-start)' },
       {
-        text: '核心模块',
-        activeMatch: '^/guide/(protocol|producer|consumer|notification)',
+        text: '核心原理',
+        activeMatch: '^/guide/(outbox|relay|backfill|consumer-internals|inbox)',
         items: [
-          { text: '公共契约与线协议', link: '/guide/protocol' },
+          { text: 'Transactional Outbox 与版本', link: '/guide/outbox' },
+          { text: 'Relay 投递机制（专题）', link: '/guide/relay' },
+          { text: '全量回填与实时协同', link: '/guide/backfill' },
+          { text: '消费端幂等与恢复', link: '/guide/consumer-internals' },
+          { text: 'Inbox 与 Notification Intent', link: '/guide/inbox' }
+        ]
+      },
+      {
+        text: '接入指南',
+        activeMatch: '^/guide/(producer|consumer|notification|protocol)',
+        items: [
           { text: '生产端 Starter', link: '/guide/producer' },
           { text: '消费端 Starter', link: '/guide/consumer' },
-          { text: '可靠通知 Starter', link: '/guide/notification' }
+          { text: '可靠通知 Starter', link: '/guide/notification' },
+          { text: '公共契约与线协议', link: '/guide/protocol' }
         ]
       },
       { text: '扩展开发', link: '/guide/extension', activeMatch: '^/guide/extension' },
@@ -41,10 +57,10 @@ export default defineConfig({
         ]
       },
       {
-        text: 'v1.0.4',
+        text: 'v1.0.5',
         items: [
-          { text: 'GitHub 仓库', link: 'https://github.com/yuan686/data-sync-bus' },
-          { text: 'Issues', link: 'https://github.com/yuan686/data-sync-bus/issues' },
+          { text: 'GitHub 仓库', link: REPO },
+          { text: 'Issues', link: `${REPO}/issues` },
           { text: 'Maven Central', link: 'https://central.sonatype.com/namespace/io.github.yuan686' }
         ]
       }
@@ -52,24 +68,34 @@ export default defineConfig({
     sidebar: {
       '/guide/': [
         {
-          text: '开始',
+          text: '开始使用',
           items: [
             { text: '项目总览', link: '/guide/overview' },
-            { text: '架构与设计原理', link: '/guide/architecture' },
+            { text: '架构概览', link: '/guide/architecture' },
             { text: '快速上手（运行示例）', link: '/guide/quick-start' }
           ]
         },
         {
-          text: '核心模块',
+          text: '核心原理',
           items: [
-            { text: '公共契约与线协议', link: '/guide/protocol' },
-            { text: '生产端 Starter', link: '/guide/producer' },
-            { text: '消费端 Starter', link: '/guide/consumer' },
-            { text: '可靠通知 Starter', link: '/guide/notification' }
+            { text: 'Transactional Outbox 与版本', link: '/guide/outbox' },
+            { text: 'Relay 投递机制', link: '/guide/relay' },
+            { text: '全量回填与实时协同', link: '/guide/backfill' },
+            { text: '消费端幂等与恢复', link: '/guide/consumer-internals' },
+            { text: 'Inbox 与 Notification Intent', link: '/guide/inbox' }
           ]
         },
         {
-          text: '进阶',
+          text: '接入指南',
+          items: [
+            { text: '生产端 Starter', link: '/guide/producer' },
+            { text: '消费端 Starter', link: '/guide/consumer' },
+            { text: '可靠通知 Starter', link: '/guide/notification' },
+            { text: '公共契约与线协议', link: '/guide/protocol' }
+          ]
+        },
+        {
+          text: '进阶与运维',
           items: [
             { text: '扩展开发指南', link: '/guide/extension' },
             { text: '部署与运维', link: '/guide/operations' },
@@ -122,7 +148,7 @@ export default defineConfig({
       next: '下一篇'
     },
     editLink: {
-      pattern: 'https://github.com/yuan686/data-sync-bus/edit/master/docs/:path',
+      pattern: `${REPO}/edit/master/docs/:path`,
       text: '在 GitHub 上编辑此页'
     },
     lastUpdated: {

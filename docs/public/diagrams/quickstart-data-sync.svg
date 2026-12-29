@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="100%" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430" role="img">
 <defs>
   <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
@@ -24,12 +24,12 @@
 <text x="44" y="301.0" class="t" text-anchor="start">afterCommit：唤醒 RelayWorker（分片锁 + 条件更新抢占）</text>
 <text x="44" y="320.1" class="t" text-anchor="start">ID 模式投递前回查完整快照；成功 SENT，失败 RETRY / DEAD</text>
 <line x1="530" y1="146" x2="590" y2="146" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="132" y="560" class="ts" text-anchor="middle">topic bus.v1.product</text>
+<text x="560" y="132" class="ts" text-anchor="middle">topic bus.v1.product</text>
 <rect x="590" y="116" width="170" height="60" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
 <text x="675" y="142" class="tb" text-anchor="middle">Kafka</text>
 <text x="675" y="162" class="ts" text-anchor="middle">bus.v1.{domain}</text>
 <line x1="760" y1="146" x2="820" y2="146" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="132" y="790" class="ts" text-anchor="middle">v2 信封</text>
+<text x="790" y="132" class="ts" text-anchor="middle">v2 信封</text>
 <rect x="820" y="78" width="270" height="136" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
 <path d="M830,78 H1080 Q1090,78 1090,88 V112 H820 V88 Q820,78 830,78 Z" fill="#2563eb"/>
 <text x="834" y="101" class="th" text-anchor="start">消费端服务（你写定义）</text>

@@ -108,8 +108,8 @@ mvn -pl data-sync-example/producer -am spring-boot:run
 
 ```bash
 mvn -pl data-sync-example/producer,data-sync-example/consumer -am package "-Dmaven.test.skip=true"
-java -jar data-sync-example/consumer/target/data-sync-example-consumer-1.0.4-exec.jar
-java -jar data-sync-example/producer/target/data-sync-example-producer-1.0.4-exec.jar
+java -jar data-sync-example/consumer/target/data-sync-example-consumer-1.0.5-exec.jar
+java -jar data-sync-example/producer/target/data-sync-example-producer-1.0.5-exec.jar
 ```
 
 ## 6. 调用接口联调
@@ -201,7 +201,7 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 </dependency>
 <!-- 以及业务所需的数据源、MyBatis / MyBatis-Plus、MySQL 驱动 -->
 ```
@@ -212,7 +212,7 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 </dependency>
 <!-- 写镜像表需要 spring-boot-starter-jdbc 与 MySQL 驱动；不需要 Redis -->
 ```
@@ -515,7 +515,7 @@ data-sync:
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-notification-spring-boot-starter</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 </dependency>
 ```
 

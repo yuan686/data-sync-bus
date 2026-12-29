@@ -122,7 +122,7 @@
 |---|---|---|
 | 生产端 | `{prefix}.outbox.pending{domain}`（默认前缀 `bus`） | 持续大于阈值或长时间不下降 |
 | 生产端 | `{prefix}.outbox.lag.seconds{domain}` | 超过业务可接受延迟（与 `alert-pending-seconds` 呼应） |
-| 生产端 | `{prefix}.outbox.dead{domain}` | 大于 0 即告警（进入死信） |
+| 生产端 | `{prefix}.outbox.dead{domain}`（Gauge） | 大于 0 时告警；统计该域 `status=3` 且尚未重放的 outbox 行（`markDead` 会同时置 `is_deleted=1`）。也可对照 `bus_dead_letter`（`replay_status=0`）与 `{prefix}.dead` Counter |
 | 生产端 | `{prefix}.sent{domain}`、`{prefix}.retry{domain}`、`{prefix}.dead{domain}`（Counter） | `dead` 增长告警，`retry` 突增关注 |
 | 消费端 | `data-sync.consumer.<domain>.lag` | 持续上升 |
 | 消费端 | `.consecutive_failures` | ≥ `alert-after-failures` |

@@ -10,13 +10,15 @@
 
 > 只做数据同步、或者只需对变更做幂等重算的消费端**不需要**引入本模块。普通 `ChangeHandler` 仍在核心消费端，见[消费端 Starter](/guide/consumer)。两者差异见本文第 9 节。
 
+本页是接入与配置参考；Inbox 事务边界、Unknown 的传播约束与 Intent 状态机的完整设计见 [Inbox 与 Notification Intent](/guide/inbox)。
+
 ## 1. 引入依赖
 
 ```xml
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-notification-spring-boot-starter</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 </dependency>
 ```
 

@@ -45,7 +45,7 @@ class MirrorSchemaInitializerTest {
 
         assertThat(executed(2)).containsExactly(
                 "ALTER TABLE `demo`.`category_mirror` ADD COLUMN `name` varchar(64) DEFAULT NULL COMMENT '名称'",
-                "ALTER TABLE `demo`.`category_mirror` ADD KEY `idx_tenant` (`tenant_id`, `category_id`)");
+                "ALTER TABLE `demo`.`category_mirror` ADD KEY `idx_tenant` (`tenant_id`, `category_id`) COMMENT '索引：按租户查询分类镜像'");
     }
 
     @Test

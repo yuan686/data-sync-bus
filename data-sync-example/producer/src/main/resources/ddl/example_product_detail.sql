@@ -1,4 +1,10 @@
 -- 作者：yuan686
+-- ============================================================================
+-- example_product_detail：示例商品详情表（生产端业务表）
+-- 用途：演示 ID 模式，事务内只登记主键，relay 投递前回查完整行快照
+-- 方言：MySQL 8（utf8mb4）
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS `example_product_detail` (
   `id` bigint NOT NULL COMMENT '详情ID',
   `tenant_id` bigint NOT NULL COMMENT '租户ID',
@@ -12,6 +18,6 @@ CREATE TABLE IF NOT EXISTS `example_product_detail` (
   `updated_by` bigint DEFAULT NULL COMMENT '更新人',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  KEY `idx_tenant_product` (`tenant_id`, `product_id`),
-  KEY `idx_tenant_deleted` (`tenant_id`, `is_deleted`, `id`)
+  KEY `idx_tenant_product` (`tenant_id`, `product_id`) COMMENT '索引：按租户与商品查询详情',
+  KEY `idx_tenant_deleted` (`tenant_id`, `is_deleted`, `id`) COMMENT '索引：按租户与逻辑删除状态查询详情'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='示例商品详情表';

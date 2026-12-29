@@ -12,7 +12,7 @@
 | 业务提交成功，但发送 MQ 失败导致丢消息 | 提交后由 relay 轮询领取 outbox 并投递，失败按退避重试 |
 | 多实例并发投递同一聚合，导致乱序覆盖 | `aggregateId` 作为 Kafka key；同聚合版本严格递增且只允许队头先发 |
 | 消息重复投递，下游镜像表被旧数据覆盖 | 消费端按 `aggregate_version` 条件写入，旧版本自动跳过，无需 inbox 表 |
-| 补数据与实时变更互相覆盖 | 共用同一套版本流；消费端比较版本，回填窗口内实时变更由 `RealtimeOverrideTracker` 减载 |
+| 补数据与实时变更互相覆盖 | 共用同一套版本流；跨实例最终正确性由 `bus_aggregate_version` 行锁与消费端版本条件写入兜底，`RealtimeOverrideTracker` 仅用于本进程减载 |
 | 失败消息阻塞整个分区且无人知晓 | 有界重试后转死信表并告警；消费端耗尽后暂停分区并保留位点，可人工恢复 |
 | 通知发送需要本地防重与渠道重试 | 可选可靠通知模块提供事务收件箱、通知意图状态机、租约与人工处置入口 |
 
@@ -88,10 +88,10 @@ data-sync-bus/
 
 | 制品 | 用途 | 版本 |
 |---|---|---|
-| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | 1.0.4 |
-| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | 1.0.4 |
-| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | 1.0.4 |
-| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | 1.0.4 |
+| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | 1.0.5 |
+| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | 1.0.5 |
+| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | 1.0.5 |
+| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | 1.0.5 |
 
 两个核心 starter 都不包含数据库驱动与连接池，由接入工程自行提供（如 `mysql-connector-j`、`HikariCP` / `spring-boot-starter-jdbc`）。
 
@@ -109,6 +109,7 @@ data-sync-bus/
 
 ## 下一步
 
-- 想理解内部设计与一致性保证：读[架构与设计原理](/guide/architecture)。
+- 建立全局视角：[架构概览](/guide/architecture)。
+- 深入理解底层设计：[Transactional Outbox 与版本](/guide/outbox) → [Relay 投递机制](/guide/relay) → [全量回填](/guide/backfill) → [消费端幂等](/guide/consumer-internals) → [Inbox 与 Notification Intent](/guide/inbox)。
 - 想立即运行示例：读[快速上手](/guide/quick-start)。
 - 开始接入：按角色阅读[生产端 Starter](/guide/producer)、[消费端 Starter](/guide/consumer) 或[可靠通知 Starter](/guide/notification)。

@@ -110,8 +110,9 @@
         FROM bus_outbox WHERE domain = #{domain} AND status IN (0, 5) AND is_deleted = 0
     </select>
 
+    <!-- DEAD 行在 markDead 时已置 is_deleted=1；按 status=3 统计未重放死信，不能再要求 is_deleted=0。 -->
     <select id="countDead" resultType="long">
-        SELECT COUNT(*) FROM bus_outbox WHERE domain = #{domain} AND status = 3 AND is_deleted = 0
+        SELECT COUNT(*) FROM bus_outbox WHERE domain = #{domain} AND status = 3
     </select>
 
     <select id="maxAttempts" resultType="java.lang.Integer">

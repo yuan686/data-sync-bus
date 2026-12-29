@@ -1,4 +1,10 @@
 -- 作者：yuan686
+-- ============================================================================
+-- mirror_example_product_detail：示例商品详情镜像表（消费端目标表）
+-- 用途：消费 example_product_detail 事件并按 aggregate_version 防乱序覆盖
+-- 方言：MySQL 8（utf8mb4）
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS `mirror_example_product_detail` (
   `detail_id` bigint NOT NULL COMMENT '详情ID',
   `tenant_id` bigint NOT NULL COMMENT '租户ID',
@@ -13,6 +19,6 @@ CREATE TABLE IF NOT EXISTS `mirror_example_product_detail` (
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (`detail_id`),
-  KEY `idx_tenant` (`tenant_id`, `is_deleted`),
-  KEY `idx_tenant_list` (`tenant_id`, `is_deleted`, `detail_id`)
+  KEY `idx_tenant` (`tenant_id`, `is_deleted`) COMMENT '索引：按租户与逻辑删除状态统计详情镜像',
+  KEY `idx_tenant_list` (`tenant_id`, `is_deleted`, `detail_id`) COMMENT '索引：按租户分页查询商品详情镜像'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品详情镜像表';

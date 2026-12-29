@@ -2,7 +2,7 @@
 
 `data-sync-producer-spring-boot-starter` 负责「业务事务内记录变更 → 可靠投递 Kafka」，并附带全量回填、死信重放与逻辑清理。数据同步与消息通知在生产端没有区别：都是把业务变更写入 outbox 并投递。
 
-本页覆盖：快速接入、数据域定义、事务内发布 API、数据表、运行机制要点、完整配置参考、扩展点与边界。系统级设计原理见[架构与设计原理](/guide/architecture)。
+本页覆盖：快速接入、数据域定义、事务内发布 API、数据表、运行机制要点、完整配置参考、扩展点与边界。系统视角见[架构概览](/guide/architecture)；底层设计动机与故障恢复请读 [Outbox 与版本](/guide/outbox)、[Relay 投递机制](/guide/relay) 与[全量回填](/guide/backfill)。
 
 ## 1. 引入依赖
 
@@ -10,7 +10,7 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 </dependency>
 ```
 
@@ -372,7 +372,7 @@ public class RepublishController {
 |---|---|
 | `{prefix}.outbox.pending{domain}` | 未投递行数（`PENDING`/`RETRY` 且未逻辑删除） |
 | `{prefix}.outbox.lag.seconds{domain}` | 最老未投递事件年龄（秒），无积压时无值 |
-| `{prefix}.outbox.dead{domain}` | 死信条数 |
+| `{prefix}.outbox.dead{domain}` | 尚未重放的死信条数（`status=3`，含 `markDead` 已置 `is_deleted=1` 的行） |
 | `{prefix}.sent{domain}` / `{prefix}.retry{domain}` / `{prefix}.dead{domain}` | 投递成功 / 可重试失败 / 进入死信计数 |
 
 `DeliveryMonitor` 每秒执行一次：刷新上述指标；lag 超过 `alert-pending-seconds`、存在死信、待发送重试次数达到 `alert-retry-count` 时输出 `ERROR` 级「总线告警」日志。其它关键失败路径（relay 异常、失租、死信、租约回收、清理/建批失败、唤醒订阅断开）也会输出「总线告警」日志。

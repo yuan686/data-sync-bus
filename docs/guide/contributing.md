@@ -49,7 +49,7 @@ data-sync-bus/
 mvn clean install "-Dmaven.test.skip=true"
 ```
 
-根项目及 starter 坐标 `groupId=io.github.yuan686`，版本 `1.0.4`；示例模块不在发布范围内。
+根项目及 starter 坐标 `groupId=io.github.yuan686`，版本 `1.0.5`；示例模块不在发布范围内。
 
 ### 3.2 运行测试
 
