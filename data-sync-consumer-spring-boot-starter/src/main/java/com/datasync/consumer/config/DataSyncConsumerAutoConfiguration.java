@@ -1,11 +1,12 @@
 package com.datasync.consumer.config;
 
-import com.datasync.consumer.ConsumeLogCallback;
-import com.datasync.consumer.DataSyncConsumers;
-import com.datasync.consumer.DefaultConsumeLogCallback;
-import com.datasync.consumer.MirrorDefinition;
-import com.datasync.consumer.ConsumerFactory;
-import com.datasync.consumer.internal.SyncHealthIndicator;
+import com.datasync.consumer.change.ConsumeLogCallback;
+import com.datasync.consumer.change.DefaultConsumeLogCallback;
+import com.datasync.consumer.mirror.MirrorDefinition;
+import com.datasync.consumer.monitoring.SyncHealthIndicator;
+import com.datasync.consumer.runtime.ConsumerFactory;
+import com.datasync.consumer.runtime.DataSyncConsumers;
+
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.health.CompositeHealthContributor;

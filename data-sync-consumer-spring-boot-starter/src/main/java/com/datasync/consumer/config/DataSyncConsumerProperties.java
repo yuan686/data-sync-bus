@@ -1,8 +1,9 @@
 package com.datasync.consumer.config;
 
-import com.datasync.common.BusConstants;
-import com.datasync.common.PayloadMode;
-import com.datasync.consumer.ConsumerProperties;
+import com.datasync.common.envelope.PayloadMode;
+import com.datasync.common.support.BusConstants;
+import com.datasync.consumer.runtime.ConsumerProperties;
+
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
@@ -40,8 +41,6 @@ public class DataSyncConsumerProperties {
     private int alertAfterFailures = 5;
     /** 每个域默认启动的 Kafka 消费者数，1~64。它们属于同一消费组，各自拥有分配到的分区。默认 1。 */
     private int concurrency = 1;
-    /** 是否注册名为 {@code dataSync} 的健康检查项。追平前为 DOWN。默认 {@code false}。 */
-    private boolean healthEnabled = false;
     /** 按数据域配置。域名含下划线时 YAML 键需写成 {@code "[a_b]"}。 */
     private Map<String, Domain> domains = new LinkedHashMap<>();
 

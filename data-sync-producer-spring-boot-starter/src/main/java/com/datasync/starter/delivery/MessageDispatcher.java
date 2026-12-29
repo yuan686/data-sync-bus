@@ -1,8 +1,8 @@
 package com.datasync.starter.delivery;
 
-import com.datasync.common.EnvelopeCodec;
-import com.datasync.common.MessageEnvelope;
-import com.datasync.common.Texts;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.support.Texts;
 import com.datasync.starter.entity.OutboxEntry;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.Producer;

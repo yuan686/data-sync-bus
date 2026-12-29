@@ -1,8 +1,8 @@
 package com.datasync.starter.config;
 
-import com.datasync.common.BusConstants;
-import com.datasync.common.DomainKey;
-import com.datasync.common.PayloadMode;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.PayloadMode;
+import com.datasync.common.support.BusConstants;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -36,6 +36,7 @@ public class SyncProperties {
     private static final long LEASE_TIMEOUT_MARGIN_MS = 5000L;
     private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
     private static final String DEFAULT_PRODUCER_NAME = "unknown";
+    private static final int MAX_PRODUCER_LENGTH = 128;
 
     /** 完整模式总开关。默认 {@code false}。 */
     private boolean enabled = false;
@@ -186,11 +187,18 @@ public class SyncProperties {
      * @return producer 名称
      */
     public String producerName(Environment environment) {
+        String name;
         if (StringUtils.hasText(producer)) {
-            return producer;
+            name = producer;
+        } else {
+            String applicationName = environment.getProperty(APPLICATION_NAME_PROPERTY, DEFAULT_PRODUCER_NAME);
+            name = StringUtils.hasText(applicationName) ? applicationName : DEFAULT_PRODUCER_NAME;
         }
-        String applicationName = environment.getProperty(APPLICATION_NAME_PROPERTY, DEFAULT_PRODUCER_NAME);
-        return StringUtils.hasText(applicationName) ? applicationName : DEFAULT_PRODUCER_NAME;
+        if (name.length() > MAX_PRODUCER_LENGTH) {
+            throw new IllegalStateException("生产者名称长度不能超过 " + MAX_PRODUCER_LENGTH
+                    + " 个字符（bus_outbox.producer 列宽）：" + name);
+        }
+        return name;
     }
 
     /**
@@ -269,6 +277,19 @@ public class SyncProperties {
         }
         if (republish.getIntervalDays() < 1 || republish.getMaxFailCount() < 1 || republish.getRunBudgetMs() < 1) {
             throw new IllegalStateException("bus.republish.interval-days / max-fail-count / run-budget-ms 必须为正数");
+        }
+        if (republish.getBackpressure() < 0) {
+            throw new IllegalStateException("bus.republish.backpressure 不能为负数");
+        }
+        if (republish.getWindowStart() == null || republish.getWindowEnd() == null) {
+            throw new IllegalStateException("bus.republish.window-start 与 window-end 不能为空");
+        }
+        if (republish.getCron() == null || republish.getCron().isBlank()
+                || cleanup.getCron() == null || cleanup.getCron().isBlank()) {
+            throw new IllegalStateException("bus.republish.cron 与 bus.cleanup.cron 不能为空");
+        }
+        if (publisher.getMaxMessageBytes() < 1) {
+            throw new IllegalStateException("bus.publisher.max-message-bytes 必须大于 0");
         }
         try {
             ZoneId.of(republish.getZone());
@@ -387,8 +408,6 @@ public class SyncProperties {
         private double jitterRatio = 0.2;
         /** 最大尝试次数，超过转死信。默认 10。 */
         private int maxAttempts = 10;
-        /** 预留字段，当前未生效。 */
-        private long statsIntervalMs = 10000;
         /** 待发送重试次数告警阈值。默认 5。 */
         private int alertRetryCount = 5;
         /** outbox lag 告警阈值（秒）。默认 10。 */
@@ -412,7 +431,6 @@ public class SyncProperties {
             copy.setMaxBackoffMs(maxBackoffMs);
             copy.setJitterRatio(jitterRatio);
             copy.setMaxAttempts(maxAttempts);
-            copy.setStatsIntervalMs(statsIntervalMs);
             copy.setAlertRetryCount(alertRetryCount);
             copy.setAlertPendingSeconds(alertPendingSeconds);
             copy.setNotifyTopic(notifyTopic);
@@ -435,8 +453,6 @@ public class SyncProperties {
         private int ratePerSecond = 50;
         /** 每页读取主键数，1~1000。默认 1000。 */
         private int pageSize = 1000;
-        /** 实时覆盖 tracker 窗口毫秒。正确性不依赖该值。默认 1000。 */
-        private long snapshotWindowMs = 1000;
         /** 夜间窗口开始。默认 01:00。 */
         private LocalTime windowStart = LocalTime.of(1, 0);
         /** 夜间窗口结束。start 晚于 end 表示跨天。默认 07:00。 */
@@ -458,7 +474,6 @@ public class SyncProperties {
             copy.setIntervalDays(intervalDays);
             copy.setRatePerSecond(ratePerSecond);
             copy.setPageSize(pageSize);
-            copy.setSnapshotWindowMs(snapshotWindowMs);
             copy.setWindowStart(windowStart);
             copy.setWindowEnd(windowEnd);
             copy.setBackpressure(backpressure);
@@ -470,7 +485,7 @@ public class SyncProperties {
     }
 
     /**
-     * 保留窗口：先逻辑删。物理清理开关当前仅声明，尚未实现。
+     * 保留窗口：对保留期外的已处理行做逻辑删除。
      */
     @Data
     public static class Cleanup {
@@ -486,8 +501,6 @@ public class SyncProperties {
         private int batchSize = 5000;
         /** {@code DONE} 批次保留天数。默认 180。 */
         private int batchRetainDays = 180;
-        /** 预留的物理清理开关。默认 {@code false}，当前未实现。 */
-        private boolean physicalPurgeEnabled = false;
         /** 清理锁键。默认 {@code bus:cleanup:{domain}}。 */
         private String lockKey;
 
@@ -499,7 +512,6 @@ public class SyncProperties {
             copy.setDeadRetainDays(deadRetainDays);
             copy.setBatchSize(batchSize);
             copy.setBatchRetainDays(batchRetainDays);
-            copy.setPhysicalPurgeEnabled(physicalPurgeEnabled);
             copy.setLockKey(lockKey);
             return copy;
         }

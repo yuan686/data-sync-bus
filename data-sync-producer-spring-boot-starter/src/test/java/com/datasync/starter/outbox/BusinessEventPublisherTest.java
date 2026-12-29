@@ -1,6 +1,6 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.DomainKey;
+import com.datasync.common.domain.DomainKey;
 import com.datasync.starter.config.SyncProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

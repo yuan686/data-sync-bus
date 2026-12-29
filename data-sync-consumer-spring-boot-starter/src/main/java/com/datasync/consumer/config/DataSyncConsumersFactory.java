@@ -1,28 +1,29 @@
 package com.datasync.consumer.config;
 
-import com.datasync.common.BusConstants;
-import com.datasync.common.DomainKey;
-import com.datasync.common.EnvelopeCodec;
-import com.datasync.common.MessageEnvelope;
-import com.datasync.common.PayloadMode;
-import com.datasync.consumer.Change;
-import com.datasync.consumer.ChangeHandler;
-import com.datasync.consumer.ConsumeLogCallback;
-import com.datasync.consumer.DataSyncConsumers;
-import com.datasync.consumer.DataSyncConsumers.SyncConsumer;
-import com.datasync.consumer.DefaultConsumeLogCallback;
-import com.datasync.consumer.MirrorDefinition;
-import com.datasync.consumer.SnapshotLoader;
-import com.datasync.consumer.SyncStatus;
-import com.datasync.consumer.internal.AggregateSyncStatus;
-import com.datasync.consumer.ChangeWriter;
-import com.datasync.consumer.ConsumerFactory;
-import com.datasync.consumer.ConsumerProperties;
-import com.datasync.consumer.ConsumerWorker;
-import com.datasync.consumer.internal.JdbcChangeWriter;
-import com.datasync.consumer.internal.SnapshotFiller;
-import com.datasync.consumer.SyncMeters;
-import com.datasync.consumer.SyncMetrics;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.envelope.PayloadMode;
+import com.datasync.common.support.BusConstants;
+import com.datasync.consumer.change.Change;
+import com.datasync.consumer.change.ChangeHandler;
+import com.datasync.consumer.change.ChangeWriter;
+import com.datasync.consumer.change.ConsumeLogCallback;
+import com.datasync.consumer.change.DefaultConsumeLogCallback;
+import com.datasync.consumer.mirror.JdbcChangeWriter;
+import com.datasync.consumer.mirror.MirrorDefinition;
+import com.datasync.consumer.mirror.SnapshotFiller;
+import com.datasync.consumer.mirror.SnapshotLoader;
+import com.datasync.consumer.monitoring.AggregateSyncStatus;
+import com.datasync.consumer.monitoring.SyncMeters;
+import com.datasync.consumer.monitoring.SyncMetrics;
+import com.datasync.consumer.monitoring.SyncStatus;
+import com.datasync.consumer.runtime.ConsumerFactory;
+import com.datasync.consumer.runtime.ConsumerProperties;
+import com.datasync.consumer.runtime.ConsumerWorker;
+import com.datasync.consumer.runtime.DataSyncConsumers.SyncConsumer;
+import com.datasync.consumer.runtime.DataSyncConsumers;
+
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.springframework.beans.factory.BeanFactory;
@@ -166,15 +167,17 @@ class DataSyncConsumersFactory {
             }
             MirrorSchemaInitializer.update(jdbc, table, definition.table(), definition.ddl());
         }
+        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
         ChangeWriter<Change<P>> writer = new JdbcChangeWriter<>(jdbc, table, definition.keyColumn(),
-                definition.columns(), new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())));
+                definition.columns(), tx);
         ChangeHandler<P> typed = typedHandler(definition.domain(), handler);
         if (typed != null) {
             ChangeWriter<Change<P>> jdbcWriter = writer;
-            writer = changes -> {
+            // 镜像写入与业务处理器在同一事务内提交，任一步失败整批回滚后由消费重试。
+            writer = changes -> tx.executeWithoutResult(status -> {
                 jdbcWriter.upsertBatch(changes);
                 typed.handle(changes);
-            };
+            });
         }
         return consumer(definition.domain(), definition.deletedFlag(), writer, resolved, (SnapshotLoader<P>) loader);
     }

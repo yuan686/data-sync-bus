@@ -10,12 +10,14 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.net.InetAddress;
@@ -119,8 +121,9 @@ public class ProducerAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(DeadLetterService.class)
     public DeadLetterService deadLetterService(DeadLetterMapper mapper, OutboxStore outboxStore,
-                                               SnowflakeIdGenerator ids, SyncProperties properties) {
-        return new DeadLetterService(mapper, outboxStore, ids, properties.getPublisher().getShardCount());
+                                               SnowflakeIdGenerator ids, SyncProperties properties,
+                                               @Qualifier("busTransactionTemplate") TransactionTemplate tx) {
+        return new DeadLetterService(mapper, outboxStore, ids, properties.getPublisher().getShardCount(), tx);
     }
 
     /**

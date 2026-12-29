@@ -1,17 +1,25 @@
 package com.datasync.notification;
 
-import com.datasync.common.ChangeSource;
-import com.datasync.common.DomainKey;
-import com.datasync.common.MessageEnvelope;
-import com.datasync.common.Operation;
-import com.datasync.consumer.Change;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.MessageEnvelope;
+import com.datasync.common.envelope.Operation;
+import com.datasync.consumer.change.Change;
 import com.datasync.notification.config.DataSyncNotificationProperties;
-import com.datasync.notification.internal.NotificationEventProcessor;
-import com.datasync.notification.internal.NotificationInboxStore;
-import com.datasync.notification.internal.NotificationIntentDispatcher;
-import com.datasync.notification.internal.NotificationIntentStore;
-import com.datasync.notification.internal.NotificationSchema;
-import com.datasync.notification.internal.NotificationTestDatabase;
+import com.datasync.notification.delivery.DeliveryResult;
+import com.datasync.notification.delivery.NotificationIntentDispatcher;
+import com.datasync.notification.delivery.NotificationIntentStore;
+import com.datasync.notification.delivery.NotificationSender;
+import com.datasync.notification.delivery.NotificationTask;
+import com.datasync.notification.handler.NotificationAction;
+import com.datasync.notification.handler.NotificationActions;
+import com.datasync.notification.handler.NotificationHandler;
+import com.datasync.notification.handler.NotificationSubscription;
+import com.datasync.notification.inbox.NotificationEventProcessor;
+import com.datasync.notification.inbox.NotificationInboxStore;
+import com.datasync.notification.inbox.NotificationSchema;
+import com.datasync.notification.runtime.NotificationService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;

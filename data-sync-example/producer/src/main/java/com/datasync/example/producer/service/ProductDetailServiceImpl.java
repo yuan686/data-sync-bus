@@ -1,6 +1,6 @@
 package com.datasync.example.producer.service;
 
-import com.datasync.common.Operation;
+import com.datasync.common.envelope.Operation;
 import com.datasync.example.common.ApiException;
 import com.datasync.example.common.PageQuery;
 import com.datasync.example.common.PageVO;

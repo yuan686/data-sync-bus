@@ -1,8 +1,8 @@
 package com.datasync.starter.domain;
 
-import com.datasync.common.Batches;
-import com.datasync.common.BusConstants;
-import com.datasync.common.DomainKey;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.support.Batches;
+import com.datasync.common.support.BusConstants;
 import com.datasync.starter.support.BusinessException;
 
 import java.util.Collection;

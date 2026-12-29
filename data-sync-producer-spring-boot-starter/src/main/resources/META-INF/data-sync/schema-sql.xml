@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 生产端总线表结构与列校验的元数据查询（DDL 始终来自 META-INF/data-sync/*.sql 建表脚本）。 -->
+<producer-schema>
+    <sql id="schema">
+        SELECT DATABASE()
+    </sql>
+
+    <sql id="tableExists">
+        SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name = ?
+    </sql>
+
+    <sql id="columns">
+        SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?
+    </sql>
+</producer-schema>

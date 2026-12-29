@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 消费端镜像表结构检查的元数据查询（DDL 始终来自镜像建表脚本）。 -->
+<consumer-schema>
+    <sql id="schema">
+        SELECT DATABASE()
+    </sql>
+
+    <sql id="columns">
+        SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?
+    </sql>
+
+    <sql id="indexes">
+        SELECT DISTINCT index_name FROM information_schema.statistics WHERE table_schema = ? AND table_name = ?
+    </sql>
+</consumer-schema>

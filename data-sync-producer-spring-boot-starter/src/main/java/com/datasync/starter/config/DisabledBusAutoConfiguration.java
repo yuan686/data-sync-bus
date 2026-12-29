@@ -1,9 +1,9 @@
 package com.datasync.starter.config;
 
 import com.datasync.starter.domain.DomainRegistry;
+import com.datasync.starter.outbox.BusinessEventPublisher;
 import com.datasync.starter.outbox.ChangePublisher;
 import com.datasync.starter.outbox.ChangeRecorder;
-import com.datasync.starter.outbox.BusinessEventPublisher;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;

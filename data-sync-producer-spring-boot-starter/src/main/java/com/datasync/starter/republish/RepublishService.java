@@ -1,8 +1,8 @@
 package com.datasync.starter.republish;
 
-import com.datasync.common.Batches;
-import com.datasync.common.BusConstants;
-import com.datasync.common.EnvelopeCodec;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.support.Batches;
+import com.datasync.common.support.BusConstants;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.datasync.common.republish.RepublishBatchView;
 import com.datasync.common.republish.RepublishQuery;

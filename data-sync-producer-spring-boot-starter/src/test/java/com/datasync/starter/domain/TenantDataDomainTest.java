@@ -1,6 +1,6 @@
 package com.datasync.starter.domain;
 
-import com.datasync.common.DomainKey;
+import com.datasync.common.domain.DomainKey;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

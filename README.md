@@ -2,6 +2,14 @@
 
 **业务变更总线（Spring Boot Starter）：既做数据同步下发，也做消息通知。**
 
+> **完整文档（VitePress 站点）**：https://yuan686.github.io/data-sync-bus/
+>
+> - [项目总览](https://yuan686.github.io/data-sync-bus/guide/overview) · [架构与设计原理](https://yuan686.github.io/data-sync-bus/guide/architecture) · [快速上手](https://yuan686.github.io/data-sync-bus/guide/quick-start)
+> - [公共契约与线协议](https://yuan686.github.io/data-sync-bus/guide/protocol) · [生产端 Starter](https://yuan686.github.io/data-sync-bus/guide/producer) · [消费端 Starter](https://yuan686.github.io/data-sync-bus/guide/consumer) · [可靠通知 Starter](https://yuan686.github.io/data-sync-bus/guide/notification)
+> - [扩展开发](https://yuan686.github.io/data-sync-bus/guide/extension) · [部署与运维](https://yuan686.github.io/data-sync-bus/guide/operations) · [FAQ](https://yuan686.github.io/data-sync-bus/guide/faq) · [构建、测试与贡献](https://yuan686.github.io/data-sync-bus/guide/contributing)
+>
+> 文档源码位于 `docs/`。每次推送到 `master` 后，GitHub Actions 工作流 `.github/workflows/deploy-docs.yml` 会自动构建并发布到 GitHub Pages（`gh-pages` 分支），无需手工部署；本地可用 `cd docs && npm run docs:deploy` 作为备用发布方式。
+
 ## 项目定位：数据同步 + 消息通知
 
 本仓库不只是一个「数据同步下发组件」，而是一条由业务事务驱动的可靠消息总线：业务在同一个事务里写业务表并登记变更，starter 把变更可靠投递到 Kafka，下游服务订阅后，既可以**同步数据**（写镜像表），也可以**发送消息通知**。两条路径共用同一条可靠链路，区别只在消费端如何处理消息。
@@ -29,7 +37,7 @@
 ## 特性
 
 - **事务内 outbox**：业务写业务表，同一事务内登记变更；starter 在同一事务内生成事件 ID、递增聚合版本。PAYLOAD 写入完整快照；ID 模式只登记主键，提交后由 relay 回查完整快照。事务回滚时业务数据与 outbox 一起回滚，不产生消息。
-- **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，`SELECT ... FOR UPDATE SKIP LOCKED` 领取，`aggregateId` 作为 Kafka key，保证同聚合有序。
+- **按聚合分片投递**：每个分片一个工作线程，Redisson 分片锁竞争归属，单条查询 + 条件更新抢占 `INFLIGHT`，`aggregateId` 作为 Kafka key，保证同聚合有序。
 - **有界重试与死信**：可重试失败按指数退避 + 抖动重试；不可重试错误或重试超限进入死信表并保留原 `event_id`，支持人工重放。
 - **分块全量回填**：按「租户 → 范围 → 主键」三级游标分页读取当前快照，批量写 outbox 重发，支持定时/手动批次、速率控制、夜间窗口、背压与失败上限。
 - **消费端幂等写入**：默认接入方只声明 `MirrorDefinition`，starter 完成订阅、整批写入、按 `aggregate_version` 版本条件更新、位点提交、失败退避、建表补列与追平状态，不需要 inbox 表或消费端死信表。需要不落库的自定义处理时，开启该域并注册 `ChangeHandler`。
@@ -43,7 +51,7 @@
 | JDK | 21（编译 `--release 21`） |
 | Spring Boot | 3.5.x（父 POM 为 `spring-boot-starter-parent:3.5.16`） |
 | Maven | 3.9+ |
-| 数据库 | MySQL 8（`bus_outbox.payload_json` 使用 `json` 类型、领取依赖 `SKIP LOCKED`、写入依赖 `ON DUPLICATE KEY UPDATE`） |
+| 数据库 | MySQL 8（`bus_outbox.payload_json` 使用 `json` 类型、条件更新抢占领取、写入依赖 `ON DUPLICATE KEY UPDATE`） |
 | Kafka | 生产端依赖 `kafka-clients`；消费端依赖 Kafka 订阅 |
 | Redis | 仅生产端开启 relay/回填/清理时必需（Redisson 分片锁、广播唤醒）；只写 outbox 模式可不连 Redis |
 | 其它 | 消费端使用 JDBC 写镜像表，不需要 Redis 与 MyBatis-Plus |
@@ -76,7 +84,7 @@ data-sync-bus/
 业务事务                                   starter                                      consumer-starter
 ┌────────────────────┐          ┌──────────────────────────────────┐          ┌──────────────────────────────┐
 │ 写业务主表          │          │ 每分片线程：Redisson 分片锁        │          │ 单线程拉取（批）              │
-│ record(snapshot)   │          │ → SELECT … SKIP LOCKED 领取        │          │ 解析信封 → Change.of          │
+│ record(snapshot)   │          │ → 单条查询 + 条件更新抢占领取       │          │ 解析信封 → Change.of          │
 │ 写完整快照 + 版本   │─────────▶│ → key=aggregateId 发送 Kafka       │──MQ────▶│ 按版本条件写镜像表            │
 │ 写 bus_outbox      │  提交后   │ → 成功/可重试/不可重试 分类推进     │          │ 成功后 commitSync 位点        │
 └─────────┬──────────┘  Redisson └──────────────────────────────────┘          └──────────────────────────────┘
@@ -433,7 +441,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 ### 8.1 事务内写入
 
 1. 业务调用 `publish`/`delete`/`record`。
-2. 事务 `beforeCommit`：按主键升序向 `bus_aggregate_version` 占位并 `FOR UPDATE` 锁行（不存在先插入），再统一 `version + 1` 取回新版本。
+2. 事务 `beforeCommit`：按主键升序向 `bus_aggregate_version` 占位（`INSERT ... ON DUPLICATE KEY UPDATE` 持有行写锁，不存在先插入），再统一 `version + 1` 取回新版本。
 3. PAYLOAD 锁版本后再读最终快照（`loadSnapshot` / `loader` / 显式快照）；ID 模式跳过读快照，只保留聚合主键。
 4. 生成雪花 `event_id`（同时是 outbox `id`），计算分片 `shard = Math.floorMod(aggregateId, shardCount)`，写入 `bus_outbox`（`status=0 PENDING`，`schema_version=2` 或 ID 模式 `3`，`trace_id` 取事务线程 MDC 的 `traceId`，`producer` 取配置或 `spring.application.name`）。ID 模式的 outbox `schema_version=3` 只标记待回查；投递到 Kafka 的信封仍是 `schemaVersion=2` 完整快照。
 5. 事务 `afterCommit`：进程内信号 + Redisson 频道广播 `bus:outbox:{domain}` 唤醒本域 relay；广播失败仅告警，兜底靠轮询扫描。事务回滚不通知。
@@ -441,7 +449,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 ### 8.2 relay 投递
 
 - 每个分片一个线程（默认 8 分片），先用 Redisson 分片锁 `bus:relay:{domain}:{shard}` 竞争归属（看门狗自动续期），再领取。
-- 领取条件：`domain=? AND shard=? AND status IN (0,5) AND is_deleted=0 AND next_attempt_at<=NOW(3)`，按 `aggregate_id, aggregate_version, id` 排序，`LIMIT batch-size FOR UPDATE SKIP LOCKED`，并置 `INFLIGHT(4)` + `claim_token` + `lease_until`。
+- 领取条件：`domain=? AND shard=? AND status IN (0,5) AND is_deleted=0 AND next_attempt_at<=NOW(3)`，单条查询按「重试回收 > CHANGE > REPUBLISH」优先级与 `aggregate_id, aggregate_version, id` 排序 `LIMIT batch-size`，再以 `WHERE status IN (0,5) AND claim_token IS NULL AND next_attempt_at<=NOW(3)` 条件更新置 `INFLIGHT(4)` + `claim_token` + `lease_until`；并发竞争导致更新行数不足时整事务回滚重试。
 - ID 模式领取后、发送前，relay 按主键批量调用该域 `DataDomain.loadSnapshot`，把完整快照填进待发送消息。`DELETE` 不回查。回查失败或缺行按可重试失败处理，不会把空 payload 投到 Kafka。
 - 同一聚合只允许更小未完成版本先发，保证同聚合严格按版本顺序；毒消息通过 `next_attempt_at` 隔离，不阻塞队头。
 - 发送：`key=aggregateId`、`value=EnvelopeCodec` 序列化的信封；`flush()` 期间按 `renew-interval-ms` 续租，租约保留失败（`renew-stale-ms`）则本轮不回写。
@@ -456,7 +464,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 
 - 进入终态（`SENT`/`DEAD`）即逻辑删除（`is_deleted=1`），保留窗口内不物理删除。
 - `bus.cleanup` 默认开启，按 cron 加 Redisson 分布式锁分批逻辑删除：过期 outbox 已处理行（按 `created_time` 与 `retain-days`）、已处理死信（`replay_status<>0`，按 `dead-retain-days`）、`DONE` 批次（按 `finished_time` 与 `batch-retain-days`）；每轮最多 100 批。
-- 物理清理当前仅保留开关 `bus.cleanup.physical-purge-enabled`（默认 `false`，**尚未实现**），作为需单独授权的运维动作。
+- 清理只置 `is_deleted=1`，不物理删除历史行。
 
 ### 8.4 可观测
 
@@ -500,7 +508,6 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.publisher.max-backoff-ms` | `30000` | 重试退避上限 |
 | `bus.publisher.jitter-ratio` | `0.2` | 退避抖动比例，0~1 |
 | `bus.publisher.max-attempts` | `10` | 最大尝试次数，超过转死信 |
-| `bus.publisher.stats-interval-ms` | `10000` | 预留（当前未生效） |
 | `bus.publisher.alert-retry-count` | `5` | 待发送重试次数告警阈值 |
 | `bus.publisher.alert-pending-seconds` | `10` | outbox lag 告警阈值（秒） |
 | `bus.publisher.notify-topic` | `bus:outbox:{domain}` | Redisson 广播唤醒频道 |
@@ -511,7 +518,6 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.republish.interval-days` | `30` | 定期批次最小间隔天数 |
 | `bus.republish.rate-per-second` | `50` | 回填速率（行/秒） |
 | `bus.republish.page-size` | `1000` | 每页读取主键数，1~1000 |
-| `bus.republish.snapshot-window-ms` | `1000` | 实时覆盖 tracker 窗口（正确性不依赖它） |
 | `bus.republish.window-start` | `01:00` | 夜间窗口开始 |
 | `bus.republish.window-end` | `07:00` | 夜间窗口结束（start 晚于 end 表示跨天） |
 | `bus.republish.backpressure` | `5000` | REPUBLISH 未投递行达到该值暂停回填 |
@@ -524,7 +530,6 @@ boolean ok = deadLetterService.replay(letter.getId());
 | `bus.cleanup.dead-retain-days` | `30` | 已处理死信保留天数 |
 | `bus.cleanup.batch-size` | `5000` | 每批清理行数 |
 | `bus.cleanup.batch-retain-days` | `180` | `DONE` 批次保留天数 |
-| `bus.cleanup.physical-purge-enabled` | `false` | 预留的物理清理开关（当前未实现） |
 | `bus.cleanup.lock-key` | `bus:cleanup:{domain}` | 清理锁键 |
 
 启动校验会在启动阶段直接失败并给出明确原因，例如缺少 `bus.domain(s)`、domain/domains 同时配置、`lease-ms` 小于 `delivery.timeout.ms + 5000`、续租区间非法、`batch-size`/`page-size`/退避参数越界等。
@@ -1135,7 +1140,7 @@ starter 会按域使用的 `JdbcTemplate` 对应的数据源自动创建独立 `
 ## 清理与保留
 
 - outbox 终态即逻辑删（`is_deleted=1`），默认保留 7 天；已处理死信默认 30 天；`DONE` 批次默认 180 天。
-- 物理清理当前未实现（`physical-purge-enabled` 仅声明），不要误以为开启后会删除历史数据。
+- 清理只置 `is_deleted=1`，不物理删除历史行。
 
 ## 告警
 
@@ -1353,7 +1358,7 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 - **无外部工程依赖**：`groupId=io.github.yuan686`，父 POM 为 Spring Boot 官方 parent，发号器与异常内置。
 - **D-08**：追平判断（`caughtUp`/`rebuild`）为本仓库业务特定设计，非业界标准。
 - **D-12**：SDK 不定义 HTTP 路径，重发/死信接口由业务服务暴露。
-- **物理清理**：`bus.cleanup.physical-purge-enabled` 当前仅声明未实现，需单独授权的运维动作。
+- **仅逻辑清理**：清理只置 `is_deleted=1`，不做物理删除，需要归档时由运维按保留期另行处理。
 - **消费端不落消费死信**：数据同步失败暂停并保留 Kafka 位点，状态可用全量重同步修复；补数据走生产端全量重发。可靠通知只在可选模式下按需创建收件箱和通知意图表，没有通用消费失败表或自动跳过。
 - **数据同步不新增消费端表**：有 `MirrorDefinition` 时使用 `JdbcChangeWriter`，依靠版本条件幂等。`ChangeHandler` 是兼容的轻量回调，不承担事务收件箱或外部发送补偿。
 - **不内置通知渠道**：本项目是数据同步与消息通知共用的 Spring Boot Starter/库，不是独立的通知中心；渠道、收件人、模板和最终送达由接入方负责。

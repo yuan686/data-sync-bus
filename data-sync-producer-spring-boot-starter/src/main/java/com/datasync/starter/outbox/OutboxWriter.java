@@ -1,11 +1,11 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.Batches;
-import com.datasync.common.BusConstants;
-import com.datasync.common.ChangeSource;
-import com.datasync.common.Operation;
-import com.datasync.common.PayloadMode;
-import com.datasync.common.Texts;
+import com.datasync.common.envelope.ChangeSource;
+import com.datasync.common.envelope.Operation;
+import com.datasync.common.envelope.PayloadMode;
+import com.datasync.common.support.Batches;
+import com.datasync.common.support.BusConstants;
+import com.datasync.common.support.Texts;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.OutboxEntry;
 import com.datasync.starter.republish.RealtimeOverrideTracker;

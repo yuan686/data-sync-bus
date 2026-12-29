@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="100%" role="img">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <style>text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+   .t { font-size: 15px; fill: #0f172a; } .ts { font-size: 13px; fill: #475569; }
+   .tb { font-size: 16px; font-weight: 600; } .th { font-size: 16px; font-weight: 700; fill: #fff; }</style>
+</defs><rect x="0" y="0" width="1120" height="430" fill="#ffffff"/>
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">数据同步接入流程：业务事务写库 + 登记变更 → Kafka → 镜像表幂等写入</text>
+<rect x="30" y="78" width="500" height="136" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M40,78 H520 Q530,78 530,88 V112 H30 V88 Q30,78 40,78 Z" fill="#2563eb"/>
+<text x="44" y="101" class="th" text-anchor="start">生产端服务（你写业务代码，starter 负责投递）</text>
+<text x="44" y="132.0" class="t" text-anchor="start">① 定义 DomainKey&lt;Product&gt; 与快照类 Product（两端共用）</text>
+<text x="44" y="151.0" class="t" text-anchor="start">② @Transactional 内写业务表 + ChangePublisher.publish(...)</text>
+<text x="44" y="170.1" class="t" text-anchor="start">③ 提供 TenantDataDomain + TenantSnapshotReader</text>
+<text x="44" y="189.1" class="t" text-anchor="start">④ 配置 bus.enabled=true、bus.domain、Kafka 与 Redis</text>
+<rect x="30" y="228" width="500" height="124" rx="10" fill="#f0fdfa" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M40,228 H520 Q530,228 530,238 V262 H30 V238 Q30,228 40,228 Z" fill="#0d9488"/>
+<text x="44" y="251" class="th" text-anchor="start">starter 自动完成（生产端）</text>
+<text x="44" y="282.0" class="t" text-anchor="start">beforeCommit：锁版本行，version+1，写 bus_outbox</text>
+<text x="44" y="301.0" class="t" text-anchor="start">afterCommit：唤醒 RelayWorker（分片锁 + 条件更新抢占）</text>
+<text x="44" y="320.1" class="t" text-anchor="start">ID 模式投递前回查完整快照；成功 SENT，失败 RETRY / DEAD</text>
+<line x1="530" y1="146" x2="590" y2="146" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="132" y="560" class="ts" text-anchor="middle">topic bus.v1.product</text>
+<rect x="590" y="116" width="170" height="60" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="675" y="142" class="tb" text-anchor="middle">Kafka</text>
+<text x="675" y="162" class="ts" text-anchor="middle">bus.v1.{domain}</text>
+<line x1="760" y1="146" x2="820" y2="146" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="132" y="790" class="ts" text-anchor="middle">v2 信封</text>
+<rect x="820" y="78" width="270" height="136" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M830,78 H1080 Q1090,78 1090,88 V112 H820 V88 Q820,78 830,78 Z" fill="#2563eb"/>
+<text x="834" y="101" class="th" text-anchor="start">消费端服务（你写定义）</text>
+<text x="834" y="132.0" class="t" text-anchor="start">① 注册 MirrorDefinition&lt;Product&gt;</text>
+<text x="834" y="151.0" class="t" text-anchor="start">   指定表名、主键、列映射、DDL</text>
+<text x="834" y="170.1" class="t" text-anchor="start">② 配置 domains.&lt;d&gt;.enabled=true</text>
+<text x="834" y="189.1" class="t" text-anchor="start">③ 提供 DataSource</text>
+<rect x="820" y="228" width="270" height="124" rx="10" fill="#f0fdfa" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M830,228 H1080 Q1090,228 1090,238 V262 H820 V238 Q820,228 830,228 Z" fill="#0d9488"/>
+<text x="834" y="251" class="th" text-anchor="start">starter 自动完成（消费端）</text>
+<text x="834" y="282.0" class="t" text-anchor="start">建表 / 补缺列与索引（可关闭）</text>
+<text x="834" y="301.0" class="t" text-anchor="start">整批解析 + 折叠 + 版本条件 UPSERT</text>
+<text x="834" y="320.1" class="t" text-anchor="start">commitSync；失败退避，耗尽暂停</text>
+<line x1="955" y1="214" x2="955" y2="224" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<line x1="280" y1="214" x2="280" y2="224" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<rect x="30" y="374" width="1060" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="399" class="ts" text-anchor="start">验证：查询镜像表 SELECT ... FROM mirror_xxx；用 DataSyncConsumers.status(domain).isCaughtUp() 判断追平；可用 /api/v1/republish 重发历史。</text>
+</svg>

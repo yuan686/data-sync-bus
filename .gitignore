@@ -52,3 +52,9 @@ Desktop.ini
 jacoco.exec
 surefire-reports/
 failsafe-reports/
+
+# Docs site (VitePress)
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/.vitepress/.temp/

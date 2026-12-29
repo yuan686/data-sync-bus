@@ -6,6 +6,7 @@ import com.datasync.starter.outbox.OutboxStore;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -16,9 +17,9 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -44,7 +45,7 @@ class RelayStateServiceTest {
         OutboxEntry row = new OutboxEntry();
         row.setId(11L);
         row.setAggregateId(10086L);
-        when(store.selectClaimable("house", 3, 500, 1)).thenReturn(List.of(row));
+        when(store.selectClaimable("house", 3, 500)).thenReturn(List.of(row));
         when(store.markInflight(any(), any(), anyLong())).thenReturn(1);
 
         List<OutboxEntry> claimed = service.claim("house", 3, 500, 45000);
@@ -54,11 +55,12 @@ class RelayStateServiceTest {
         verify(store).markInflight(eq(List.of(11L)), token.capture(), eq(45000L));
         assertFalse(token.getValue().isEmpty());
         assertEquals(token.getValue(), row.getClaimToken());
+        verify(store, times(1)).selectClaimable("house", 3, 500);
     }
 
     @Test
     void emptyClaimDoesNotWrite() {
-        when(store.selectClaimable(eq("house"), eq(3), eq(500), anyInt())).thenReturn(List.of());
+        when(store.selectClaimable("house", 3, 500)).thenReturn(List.of());
         assertTrue(service.claim("house", 3, 500, 45000).isEmpty());
         verify(store, never()).markInflight(any(), any(), anyLong());
     }
@@ -85,7 +87,7 @@ class RelayStateServiceTest {
         RelayStateService retrying = new RelayStateService(store, deadLetterMapper, ids, tx);
         OutboxEntry row = new OutboxEntry();
         row.setId(11L);
-        when(store.selectClaimable("house", 3, 500, 1)).thenReturn(List.of(row));
+        when(store.selectClaimable("house", 3, 500)).thenReturn(List.of(row));
         when(store.markInflight(any(), any(), anyLong())).thenReturn(1);
 
         List<OutboxEntry> claimed = retrying.claim("house", 3, 500, 45000);
@@ -95,15 +97,15 @@ class RelayStateServiceTest {
     }
 
     @Test
-    void claimPrefersRetryTierBeforeChange() {
-        OutboxEntry retry = new OutboxEntry();
-        retry.setId(21L);
-        when(store.selectClaimable("house", 3, 500, 1)).thenReturn(List.of(retry));
-        when(store.markInflight(any(), any(), anyLong())).thenReturn(1);
+    void claimRetriesWhenInflightUpdateLosesRaceAndFailsAfterMaxAttempts() {
+        OutboxEntry row = new OutboxEntry();
+        row.setId(21L);
+        when(store.selectClaimable("house", 3, 500)).thenReturn(List.of(row));
+        when(store.markInflight(any(), any(), anyLong())).thenReturn(0);
 
-        List<OutboxEntry> claimed = service.claim("house", 3, 500, 45000);
+        assertThrows(CannotAcquireLockException.class, () -> service.claim("house", 3, 500, 45000));
 
-        assertEquals(21L, claimed.get(0).getId());
-        verify(store, never()).selectClaimable("house", 3, 500, 2);
+        verify(store, times(3)).selectClaimable("house", 3, 500);
+        verify(store, times(3)).markInflight(any(), any(), anyLong());
     }
 }

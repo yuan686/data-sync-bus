@@ -1,6 +1,8 @@
 package com.datasync.consumer.config;
 
-import com.datasync.common.SqlTexts;
+import com.datasync.common.support.SqlTexts;
+import com.datasync.common.support.XmlSql;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -13,7 +15,8 @@ import java.util.regex.Pattern;
 
 /**
  * 按建表脚本初始化：缺表则创建，已有表则补齐缺失的列和索引。不删表、不删列、不改已有列。
- * 脚本要求每列、每个索引各占一行，名称用反引号。
+ * 脚本要求每列、每个索引各占一行，名称用反引号。元数据查询 SQL 集中在
+ * {@code META-INF/data-sync-consumer/schema-sql.xml}。
  *
  * @author yuan686
  */
@@ -23,11 +26,8 @@ final class MirrorSchemaInitializer {
     private static final Pattern COLUMN = Pattern.compile("^`([^`]+)`.*");
     private static final Pattern INDEX = Pattern.compile("^(?:UNIQUE )?(?:KEY|INDEX) `([^`]+)`.*",
             Pattern.CASE_INSENSITIVE);
-    private static final String SCHEMA_QUERY = "SELECT DATABASE()";
-    private static final String COLUMNS_QUERY = "SELECT column_name FROM information_schema.columns"
-            + " WHERE table_schema = ? AND table_name = ?";
-    private static final String INDEXES_QUERY = "SELECT DISTINCT index_name FROM information_schema.statistics"
-            + " WHERE table_schema = ? AND table_name = ?";
+    private static final Map<String, String> SCHEMA_SQL =
+            XmlSql.load("META-INF/data-sync-consumer/schema-sql.xml");
 
     private MirrorSchemaInitializer() {
     }
@@ -44,16 +44,17 @@ final class MirrorSchemaInitializer {
         Script script = parse(SqlTexts.readClasspath(ddl), defaultTable, ddl);
         String quoted = SqlTexts.quote(table);
         int dot = table.indexOf('.');
-        String schema = dot < 0 ? jdbc.queryForObject(SCHEMA_QUERY, String.class) : table.substring(0, dot);
+        String schema = dot < 0 ? jdbc.queryForObject(SCHEMA_SQL.get("schema"), String.class)
+                : table.substring(0, dot);
         String name = table.substring(dot + 1);
-        List<String> columns = names(jdbc, COLUMNS_QUERY, schema, name);
+        List<String> columns = names(jdbc, SCHEMA_SQL.get("columns"), schema, name);
         if (columns.isEmpty()) {
             jdbc.execute("CREATE TABLE IF NOT EXISTS " + quoted + " " + script.definition());
             log.info("表 {} 不存在，已按脚本 {} 创建", table, ddl);
             return;
         }
         addMissing(jdbc, quoted, "ADD COLUMN ", script.columns(), columns);
-        addMissing(jdbc, quoted, "ADD ", script.indexes(), names(jdbc, INDEXES_QUERY, schema, name));
+        addMissing(jdbc, quoted, "ADD ", script.indexes(), names(jdbc, SCHEMA_SQL.get("indexes"), schema, name));
     }
 
     private static void addMissing(JdbcTemplate jdbc, String table, String action, Map<String, String> expected,

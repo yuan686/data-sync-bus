@@ -1,7 +1,7 @@
 package com.datasync.starter.cleanup;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.datasync.common.BusConstants;
+import com.datasync.common.support.BusConstants;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.entity.RepublishBatch;
 import com.datasync.starter.mapper.DeadLetterMapper;
@@ -17,8 +17,6 @@ import java.util.function.IntSupplier;
 
 /**
  * 保留窗口外的清理：把已处理行置 {@code is_deleted=1}，分批有上限。
- *
- * <p>{@code physicalPurgeEnabled} 当前仅声明，物理删除尚未实现，打开开关也不会删除历史数据。</p>
  *
  * @author yuan686
  */

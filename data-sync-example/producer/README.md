@@ -36,9 +36,9 @@ mvn clean install "-Dmaven.test.skip=true"
 
 ```xml
 <dependency>
-    <groupId>com.datasync</groupId>
+    <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.4</version>
 </dependency>
 ```
 

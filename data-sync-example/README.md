@@ -5,7 +5,7 @@
 - `producer`：同一进程同时投递两个域。商品走 PAYLOAD，事务内写完整快照；商品详情走 ID，事务内只登记主键，提交后由 starter 回查完整快照再投递。另提供手动重发与查询进度接口。
 - `consumer`：两个域都直接用消息快照写镜像。查询接口看到的都是完整业务数据。
 
-> 说明：本示例只演示**数据同步**（镜像表）路径。项目同时支持**消息通知**：不写镜像表，用 `ChangeHandler` 接收变更后由接入方判断并调用自己的通知渠道。接入方式与幂等、回填过滤、首次上线位点等注意事项见根 README 的「项目定位：数据同步 + 消息通知」与第 8 节；本示例不包含通知渠道实现。
+> 说明：本示例只演示**数据同步**（镜像表）路径。项目同时支持**消息通知**：不写镜像表，用 `ChangeHandler` 接收变更后由接入方判断并调用自己的通知渠道；需要框架承担事务防重与外部发送调度时，使用可选的可靠通知 Starter（`NotificationHandler` + `NotificationSender`）。完整文档见 https://yuan686.github.io/data-sync-bus/ ，本示例不包含通知渠道实现。
 
 两个示例都不在启动时造演示数据、不轮询等待。示例只连本机 MySQL、Redis、Kafka，不依赖任何外部业务工程。
 
@@ -129,6 +129,6 @@ FROM example_consumer.mirror_example_product_detail ORDER BY detail_id;
 - **生产者日志提示「仍有未完成投递」**：检查 Kafka 与 Redis 是否可用；relay 依赖 Kafka 投递与 Redisson 分片锁，通知丢失时靠 `bus.publisher.scan-interval-ms` 兜底扫描。
 - **消费者一直未追平**：确认先启动消费者、生产端已发布，且两端 topic、域名一致；`data-sync.consumer.domains.{domain}.enabled` 必须为 `true`。
 - **详情没有同步**：查看生产端 relay 是否回查到详情行；回查失败会重试，不会把空 payload 投到 Kafka。
-- **消费端写入失败**：先按指数退避停在本批重试；退避达到上限后逐条写入，仍失败的记录记「总线告警」错误日志并跳过，同批其余消息照常提交位点。幂等由镜像表 `aggregate_version` 版本条件保证，接入方无需处理重复投递；需要补数据时由生产端发起全量重发。
+- **消费端写入失败**：整批解析/写入失败时按指数退避重试；单条失败达到 `max-attempts` 后暂停该分区（不会跳过），修复数据库或数据根因后通过 `DataSyncConsumers.resume(domain)` 恢复。幂等由镜像表 `aggregate_version` 版本条件保证，接入方无需处理重复投递；需要补数据时由生产端发起全量重发。
 
 各端更详细的接入代码与配置说明见 `producer/README.md` 与 `consumer/README.md`。

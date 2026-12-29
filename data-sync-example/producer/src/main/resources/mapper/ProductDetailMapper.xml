@@ -49,7 +49,7 @@
 
     <select id="selectByIdAndTenant" resultType="com.datasync.example.producer.entity.ProductDetailEntity">
         SELECT <include refid="columns"/> FROM example_product_detail
-        WHERE id = #{id} AND tenant_id = #{tenantId}
+        WHERE id = #{id} AND tenant_id = #{tenantId} AND is_deleted = 0
     </select>
 
     <select id="countByTenant" resultType="java.lang.Long">

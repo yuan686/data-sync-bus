@@ -13,5 +13,6 @@ CREATE TABLE IF NOT EXISTS `mirror_example_product` (
   `created_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `updated_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (`product_id`),
-  KEY `idx_tenant` (`tenant_id`, `is_deleted`)
+  KEY `idx_tenant` (`tenant_id`, `is_deleted`),
+  KEY `idx_tenant_list` (`tenant_id`, `is_deleted`, `product_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品镜像表';

@@ -124,9 +124,11 @@ public class OutboxNotification implements SmartLifecycle {
         try {
             if (listenerId >= 0) {
                 topic.removeListener(listenerId);
+                listenerId = -1;
             }
             if (statusListenerId >= 0) {
                 topic.removeListener(statusListenerId);
+                statusListenerId = -1;
             }
         } catch (RuntimeException e) {
             log.error("总线告警 {} 取消唤醒订阅失败", domain, e);

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<test-sql>
+    <sql id="simple">
+        SELECT id FROM demo WHERE id = ?
+    </sql>
+    <sql id="escaped">
+        UPDATE demo SET status = ?
+        WHERE attempts &lt; ? AND is_deleted = 0
+    </sql>
+</test-sql>

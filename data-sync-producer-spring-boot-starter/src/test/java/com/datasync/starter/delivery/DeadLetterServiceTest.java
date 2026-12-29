@@ -78,6 +78,46 @@ class DeadLetterServiceTest {
         assertEquals(Math.floorMod(10009L, 8), row.getShard());
     }
 
+    @Test
+    void lostRaceRollsBackOutboxRestoreAndReturnsFalse() {
+        DeadLetter letter = letter();
+        org.mockito.Mockito.when(mapper.selectById(7L)).thenReturn(letter);
+        org.mockito.Mockito.when(store.restoreByEventId("e-7", 8)).thenReturn(1);
+        org.mockito.Mockito.when(mapper.markReplayed(org.mockito.ArgumentMatchers.eq(7L),
+                org.mockito.ArgumentMatchers.any(java.time.LocalDateTime.class))).thenReturn(0);
+        org.springframework.transaction.TransactionStatus status =
+                mock(org.springframework.transaction.TransactionStatus.class);
+        org.springframework.transaction.support.TransactionTemplate tx =
+                mock(org.springframework.transaction.support.TransactionTemplate.class);
+        org.mockito.Mockito.when(tx.execute(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation ->
+                ((org.springframework.transaction.support.TransactionCallback<?>) invocation.getArgument(0))
+                        .doInTransaction(status));
+        DeadLetterService service = new DeadLetterService(mapper, store, null, 8, tx);
+
+        assertFalse(service.replay(7L));
+
+        verify(status).setRollbackOnly();
+    }
+
+    @Test
+    void concurrentDuplicateInsertIsTreatedAsAlreadyReplayed() {
+        DeadLetter letter = letter();
+        letter.setEventId("7");
+        letter.setAggregateId(42L);
+        org.mockito.Mockito.when(mapper.selectById(7L)).thenReturn(letter);
+        org.mockito.Mockito.when(store.restoreByEventId("7", 8)).thenReturn(0);
+        org.mockito.Mockito.when(store.insert(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenThrow(new org.springframework.dao.DuplicateKeyException("uk_event_id"));
+        org.springframework.transaction.support.TransactionTemplate tx =
+                mock(org.springframework.transaction.support.TransactionTemplate.class);
+        org.mockito.Mockito.when(tx.execute(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation ->
+                ((org.springframework.transaction.support.TransactionCallback<?>) invocation.getArgument(0))
+                        .doInTransaction(mock(org.springframework.transaction.TransactionStatus.class)));
+        DeadLetterService service = new DeadLetterService(mapper, store, null, 8, tx);
+
+        assertFalse(service.replay(7L));
+    }
+
     private static DeadLetter letter() {
         DeadLetter letter = new DeadLetter();
         letter.setId(7L);

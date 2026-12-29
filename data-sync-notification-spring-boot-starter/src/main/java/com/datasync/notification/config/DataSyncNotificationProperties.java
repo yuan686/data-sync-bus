@@ -1,6 +1,7 @@
 package com.datasync.notification.config;
 
-import com.datasync.common.BusConstants;
+import com.datasync.common.support.BusConstants;
+
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -10,7 +11,7 @@ import java.util.Map;
 
 /**
  * 可靠通知配置，前缀 {@code data-sync.notification}。依赖加入后只有注册了
- * {@link com.datasync.notification.NotificationHandler} 才启动消费。
+ * {@link com.datasync.notification.handler.NotificationHandler} 才启动消费。
  *
  * @author yuan686
  */

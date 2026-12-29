@@ -1,8 +1,8 @@
 package com.datasync.starter.outbox;
 
-import com.datasync.common.DomainKey;
-import com.datasync.common.EnvelopeCodec;
-import com.datasync.common.PayloadMode;
+import com.datasync.common.domain.DomainKey;
+import com.datasync.common.envelope.EnvelopeCodec;
+import com.datasync.common.envelope.PayloadMode;
 import com.datasync.starter.config.SyncProperties;
 import com.datasync.starter.support.BusinessException;
 import com.datasync.starter.support.BusinessValidations;
