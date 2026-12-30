@@ -49,7 +49,7 @@ features:
 | 需要事务去重、外部渠道重试与人工处置 | 生产端 + 可靠通知 | 事务 Inbox、Notification Intent、`NotificationSender` |
 
 ::: warning 语义边界
-生产端投递语义是 **at-least-once**，消费端通过幂等写入实现 **effectively-once processing**，不承诺端到端 exactly-once；`Delivered` 仅表示外部渠道受理，不等于用户已收到或已读。详见[交付语义与故障恢复](/guide/architecture#9-交付语义与设计边界)。
+生产端投递语义是 **at-least-once**，消费端通过幂等写入实现 **effectively-once processing**，不承诺端到端 exactly-once；`Delivered` 仅表示外部渠道受理，不等于用户已收到或已读。详见[交付语义与设计边界](/guide/architecture#5-交付语义与设计边界)。
 :::
 
 ## 按角色选择阅读入口
@@ -76,6 +76,6 @@ features:
 | `data-sync-notification-spring-boot-starter` | 可选可靠通知：事务 Inbox、通知意图、渠道 SPI 与发送执行器 |
 | `data-sync-example` | 可独立运行的生产端与消费端示例（不发布到 Maven Central） |
 
-生产端与消费端互不依赖；通知模块只依赖消费端内核。所有 Starter 当前版本为 `1.0.5`，基于 JDK 21、Spring Boot 3.5.x、MySQL 8 与 Kafka；Redis 仅在生产端开启 Relay 时必需。
+生产端与消费端互不依赖；通知模块只依赖消费端内核。所有 Starter 当前版本为 `1.0.6`，基于 JDK 21、Spring Boot 3.5.x、MySQL 8 与 Kafka；Redis 仅在生产端开启 Relay 时必需。
 
 [查看完整运行要求与版本坐标](/guide/overview#技术栈与运行要求) · [Apache License 2.0](https://github.com/yuan686/data-sync-bus/blob/master/LICENSE)

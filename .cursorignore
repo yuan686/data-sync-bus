@@ -1,0 +1,94 @@
+# 被忽略的文件 AI 完全读不到（语法同 .gitignore）
+# 不要忽略：源码、pom.xml、应用配置、SQL、Mapper XML、.cursor，以及规则和技能引用的 docs 文件
+
+# 构建产物
+**/target/
+**/build/
+**/out/
+*.class
+*.jar
+*.war
+*.ear
+
+# IDE 与本地工具
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+*.iml
+*.ipr
+*.iws
+.workbuddy/
+.cnb/
+.codex/
+.agents/
+
+# 本地数据与运行日志
+data/
+log/
+logs/
+*.log
+hs_err_pid*
+replay_pid*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地覆盖配置（含环境私有信息）
+application-override.yaml
+application-override.yml
+application-local.yaml
+application-local.yml
+.env
+.env.*
+
+# 版本库与热部署
+.git/
+rebel.xml
+
+# Apifox 本地导出与接口测试快照
+.apifox/
+apifox-test/
+
+# Maven 私服凭据与流水线配置
+/assetmanagement-*-backend/settings.xml
+/assetmanagement-*-backend/.cnb.yml
+
+# 已停止维护或无人引用的文档
+/assetmanagement-*-backend/docs/项目开发与持久层规范.md
+/assetmanagement-*-backend/docs/改造计划_新规范对齐.md
+/docs/Apifox接口同步规则.md
+
+# 脚本缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# Office 文档与 PDF（导入模板等二进制）
+*.xls
+*.xlsx
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.pdf
+
+# 压缩包
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
+*.tgz
+
+# 图片
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico

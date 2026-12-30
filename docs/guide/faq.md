@@ -69,7 +69,7 @@ Kafka 发送不在数据库事务中。先写库再发消息，可能"库提交�
 
 ### 什么是聚合队头阻塞？会影响其他数据吗？
 
-同一 `(domain, aggregateId)` 的 outbox 行按 `aggregate_version` 顺序投递，前一行未成功时后一行不会被领取，保证同一聚合的乱序不会覆盖新数据；不同聚合互不影响。若某聚合行卡在重试/死信，其后续变更也会等待，应优先查看死信与失败原因。
+同一 `(domain, aggregateId)` 的 outbox 行按 `aggregate_version` 顺序投递，前一行仍处于待发送、发送中或重试时，后一行不会被领取，保证同一聚合的乱序不会覆盖新数据；不同聚合互不影响。队头进入死信后不再挡住后续版本。若某聚合卡在重试，应优先查看失败原因；死信需人工查因后重放。
 
 ### 实时写入与回填并发时，谁覆盖谁？
 
@@ -107,7 +107,7 @@ Kafka 默认以 `aggregateId` 为 key，同一聚合的变更进入同一分区�
 
 ### 死信怎么处理？
 
-查询待处理死信，修复根因后调用 `DeadLetterService.replay(deadLetterId)`，重放保留原 `event_id`。不要直接改表绕开服务。详见[部署与运维](/guide/operations)。
+查询待处理死信，修复根因后调用 `DeadLetterService.replay(deadLetterId)`，重放保留原 `event_id`。不要直接改表绕开服务。重放后若再次失败进入死信，同一事件会重新出现在待重放列表中。详见[部署与运维](/guide/operations)。
 
 ### 通知一直停在 `UNKNOWN` 或 `FAILED`？
 

@@ -42,10 +42,7 @@ public interface OutboxStore {
 
     Long oldestPendingSeconds(String domain);
 
-    /**
-     * 统计该域尚未重放的死信行。{@code markDead} 会同时置 {@code status=3} 与 {@code is_deleted=1}，
-     * 因此只按 {@code status=3} 计数；重放复位为 PENDING 后不再计入。
-     */
+    /** 尚未重放的死信行数。进入死信时行已被逻辑删除，不能再按 is_deleted=0 过滤。 */
     long countDead(String domain);
 
     Integer maxAttempts(String domain);

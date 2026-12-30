@@ -305,7 +305,7 @@ LIMIT #{limit}
 
 **注意区分逻辑删除与业务状态**：`is_deleted = 1` 是清理与可见性字段，`SENT(1)` 与 `DEAD(3)` 都会将其置 1；`status` 才是业务投递状态。`DeliveryMonitor.countDead` 按 `status = 3` 统计尚未重放的死信，不要求 `is_deleted = 0`，因此新死信会计入 `{prefix}.outbox.dead` Gauge，并在 `dead > 0` 时输出「总线告警」。排查时仍应同时查看 `bus_dead_letter` 表和日志中的「总线告警 ... 事件进入死信」。
 
-死信重放通过 `DeadLetterService.replay(id)`（或 `restoreByEventId`）把对应 Outbox 行恢复为 `PENDING`、`attempts = 0`、`is_deleted = 0`，并标记死信 `replay_status = 1`；重放保留原 `event_id`，消费端仍按版本幂等处理。
+死信重放通过 `DeadLetterService.replay(id)`（或 `restoreByEventId`）把对应 Outbox 行恢复为 `PENDING`、`attempts = 0`、`is_deleted = 0`，并标记死信 `replay_status = 1`；重放保留原 `event_id`，消费端仍按版本幂等处理。若重放后再次投递失败并进入死信，同一 `(domain, event_id)` 的死信行会复位为待重放，可再次重放。
 
 ## 10. 至少一次投递语义
 
@@ -365,7 +365,9 @@ Outbox 行仍是 INFLIGHT，租约到期后被 sweepExpiredLeases 回收为 PEND
 
 ## 13. 源码映射
 
-| 源码路径（相对 `data-sync-producer-spring-boot-starter/src/main/java/com/datasync/starter/`） | 在本机制中的职责 |
+Java 路径相对 `data-sync-producer-spring-boot-starter/src/main/java/com/datasync/starter/`；Mapper XML 相对该模块。
+
+| 源码 | 职责 |
 |---|---|
 | `delivery/RelayWorker.java` | 分片线程池、Redisson `tryLock`、`runOnce` 主循环、失败分类与告警日志、`sweepExpired` |
 | `delivery/RelayStateService.java` | `claim` 事务与死锁重试、`markInflight` / `markSent` / `markRetryBatch` / `markDead` / `renewLease` / `sweepExpiredLeases` 的条件更新封装 |
@@ -376,6 +378,6 @@ Outbox 行仍是 INFLIGHT，租约到期后被 sweepExpiredLeases 回收为 PEND
 | `delivery/BackoffPolicy.java`、`delivery/DeadLetterService.java` | 指数退避抖动、死信写入与人工重放 |
 | `outbox/OutboxNotification.java`、`outbox/WakeupSignal.java` | `afterCommit` 本地唤醒与 Redis `RTopic` 跨实例广播、代际信号防丢失 |
 | `config/SyncProperties.java`、`config/DomainComponents.java`、`config/DomainScheduler.java` | 默认值与启动校验、分片兼容性检查、sweep 与定时调度 |
-| `src/main/resources/com/datasync/starter/mapper/OutboxMapper.xml` | `selectClaimable` 反连接与优先级、`markInflight`、续租、状态回写与回收 SQL |
+| `mapper/OutboxMapper.xml`（`src/main/resources/com/datasync/starter/mapper/`） | `selectClaimable` 反连接与优先级、`markInflight`、续租、状态回写与回收 SQL |
 
 接入配置与示例见[生产端 Starter](/guide/producer)；领取来源的写入侧见[Transactional Outbox 与 aggregate_version](/guide/outbox)；宕机后的消费端表现见[消费端幂等与恢复](/guide/consumer-internals)。

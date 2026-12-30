@@ -162,7 +162,7 @@ public class RelayStateService {
         });
     }
 
-    /** 死信按 500 行一批批量插入；SQL 侧 ON DUPLICATE KEY 幂等忽略重复事件，避免逐条回退循环。 */
+    /** 死信按 500 行一批批量写入；同一事件再次进入死信时复位为待重放，避免逐条回退循环。 */
     private void insertDeadLetters(Collection<DeadLetter> letters) {
         List<DeadLetter> all = new ArrayList<>(letters);
         for (DeadLetter letter : all) {

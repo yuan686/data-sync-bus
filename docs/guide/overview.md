@@ -88,10 +88,10 @@ data-sync-bus/
 
 | 制品 | 用途 | 版本 |
 |---|---|---|
-| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | 1.0.5 |
-| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | 1.0.5 |
-| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | 1.0.5 |
-| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | 1.0.5 |
+| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | 1.0.6 |
+| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | 1.0.6 |
+| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | 1.0.6 |
+| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | 1.0.6 |
 
 两个核心 starter 都不包含数据库驱动与连接池，由接入工程自行提供（如 `mysql-connector-j`、`HikariCP` / `spring-boot-starter-jdbc`）。
 

@@ -10,7 +10,7 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.5</version>
+    <version>1.0.6</version>
 </dependency>
 ```
 
@@ -314,6 +314,7 @@ boolean ok = deadLetterService.replay(letter.getId());
 
 - 重放保留原 `event_id`：原 outbox 行仍在（按 `event_id` 匹配，含终态逻辑删行）则原地复位为 `PENDING`、`attempts=0`、`is_deleted=0` 并清空租约/错误，重算分片；原行已被物理清理则按死信快照重建一行。
 - 重放幂等：`replay_status != 0` 返回 `false`。
+- 重放后若再次进入死信，同一 `(domain, event_id)` 的死信行会复位为待重放，可再次调用 `replay`。
 - 重建行依赖 `SnowflakeIdGenerator`（或 `event_id` 为数字），可通过自定义 `SnowflakeIdGenerator` Bean 接入自有发号器。
 - Starter 不暴露 HTTP 接口；接入服务自行按鉴权与租户归属暴露查询/重放接口。
 

@@ -117,7 +117,9 @@ Inbox 解决了「业务处理不重复」，但外部渠道（短信、邮件�
 
 ## 9. 源码映射
 
-| 源码路径（相对 `data-sync-notification-spring-boot-starter/src/main/java/com/datasync/notification/`） | 职责 |
+Java 路径相对 `data-sync-notification-spring-boot-starter/src/main/java/com/datasync/notification/`；SQL 相对该模块 `src/main/resources/`。
+
+| 源码 | 职责 |
 |---|---|
 | `inbox/NotificationEventProcessor.java`、`inbox/NotificationInboxStore.java` | 逐事件事务接受、Inbox 唯一键去重、Intent 批量登记 |
 | `inbox/NotificationConsumerFactory.java`、`inbox/NotificationConsumers.java` | 订阅索引与冲突校验、入站 Worker 装配与恢复 |
@@ -125,6 +127,6 @@ Inbox 解决了「业务处理不重复」，但外部渠道（短信、邮件�
 | `delivery/NotificationIntentStore.java`、`delivery/NotificationIntentStatus.java` | 8 状态迁移 SQL、乐观领取与 token 围栏 |
 | `delivery/NotificationSender.java`、`DeliveryResult.java`、`NotificationTask.java` | 渠道 SPI 与四类发送结果 |
 | `runtime/NotificationRuntime.java`、`NotificationService.java` | 统一生命周期、状态查询与人工处置 |
-| `src/main/resources/META-INF/data-sync-notification/*.sql` | Inbox / Intent 建表与全部 SQL |
+| `META-INF/data-sync-notification/*.sql` | Inbox / Intent 建表与全部 SQL |
 
 接入代码与配置见[可靠通知 Starter](/guide/notification)，扩展渠道见[扩展开发指南](/guide/extension)。

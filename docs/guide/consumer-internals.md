@@ -129,7 +129,9 @@ ON DUPLICATE KEY UPDATE
 
 ## 8. 源码映射
 
-| 源码路径（相对 `data-sync-consumer-spring-boot-starter/src/main/java/com/datasync/consumer/`） | 职责 |
+路径相对 `data-sync-consumer-spring-boot-starter/src/main/java/com/datasync/consumer/`。
+
+| 源码 | 职责 |
 |---|---|
 | `runtime/ConsumerWorker.java` | 消费循环、解析/写入/位点提交顺序、重试与暂停、Rebalance 监听、追平周期检查 |
 | `runtime/ConsumerFactory.java`、`config/DataSyncConsumersFactory.java` | Kafka 固定配置与校验、镜像/自定义写入器装配、事务包装 |

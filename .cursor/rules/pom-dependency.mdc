@@ -1,0 +1,14 @@
+---
+description: Maven 模块依赖方向与依赖引入红线
+globs: pom.xml,data-sync-*/pom.xml,data-sync-example/*/pom.xml
+alwaysApply: false
+---
+
+# POM 依赖红线
+
+- `<dependency>` 图严禁成环，直接依赖和传递依赖都算。禁止用 `optional`、`provided`、`exclusions`、`import` 或中间模块把环藏起来。父 POM 的 `<modules>` 与子模块的 `<parent>` 是聚合结构，不算环。
+- 依赖方向固定：`data-sync-common` 不依赖其它模块；生产端和消费端 Starter 只依赖 `data-sync-common`；通知端 Starter 依赖消费端 Starter。生产端与消费端互不依赖。
+- `data-sync-common` 不引入 Spring、MyBatis、Kafka、Redisson。消费端和通知端不引入 MyBatis。
+- 发布模块不依赖 `data-sync-example`，也不引入任何业务工程坐标。示例模块保持 `central.skipPublishing=true`。
+- 第三方版本由 Spring Boot parent 或根 POM 的 `dependencyManagement` 管理。各模块版本号保持一致。
+- Lombok 用 `provided`，JDBC 驱动和测试框架用 `test`，不把它们传递给接入方。

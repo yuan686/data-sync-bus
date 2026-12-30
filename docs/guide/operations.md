@@ -171,7 +171,7 @@
 1. 通过 `DeadLetterService.listPending(domain, limit)` 或 SQL 查询待处理死信与 `last_error`、载荷。
 2. 判断根因：载荷/编码错误、下游消费端未就绪（topic 不存在等致命错误）、超过长度限制、业务数据问题。
 3. 修复根因（如创建 topic、修正数据、调整配置）。
-4. 调用 `DeadLetterService.replay(deadLetterId)` 重放：**保留原 `event_id`**，原 outbox 行存在时原地复位，被清理时按死信快照重建；`replay_status != 0` 不重复处理。
+4. 调用 `DeadLetterService.replay(deadLetterId)` 重放：**保留原 `event_id`**，原 outbox 行存在时原地复位，被清理时按死信快照重建；`replay_status != 0` 不重复处理。重放后若再次进入死信，该死信行会回到待重放，可再次调用 `replay`。
 5. 无法修复的记录应标记并保留审计，不要直接物理删除死信表行（死信记录默认保留 `dead-retain-days` 天）。
 6. 若频繁出现同一错误，评估是否应将错误分类为可重试，或从业务侧修正（配置只能调整重试次数/退避，不能改投递策略）。
 

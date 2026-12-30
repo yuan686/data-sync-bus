@@ -138,7 +138,9 @@ aggregate_version = CASE
 
 ## 8. 源码映射
 
-| 源码路径（相对各模块 `src/main/java/`） | 职责 |
+Java 路径相对各模块 `src/main/java/com/datasync/`；SQL 相对生产端模块根目录。
+
+| 源码 | 职责 |
 |---|---|
 | `starter/outbox/ChangePublisher.java`、`ChangeRecorder.java`、`BusinessEventPublisher.java` | 三个发布入口与事务/参数校验 |
 | `starter/outbox/OutboxWriter.java` | 版本递增、分块插入 Outbox、大小校验、实时覆盖标记 |

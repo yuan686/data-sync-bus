@@ -1,0 +1,38 @@
+---
+description: Mapper、SQL XML、JDBC 存储与建表脚本的红线
+globs: data-sync-*/**/*.sql,data-sync-*/**/src/main/resources/**/*.xml,data-sync-producer-spring-boot-starter/src/main/java/com/datasync/starter/**/*.java,data-sync-consumer-spring-boot-starter/src/main/java/com/datasync/consumer/mirror/**/*.java,data-sync-consumer-spring-boot-starter/src/main/java/com/datasync/consumer/config/**/*.java,data-sync-notification-spring-boot-starter/src/main/java/com/datasync/notification/inbox/**/*.java,data-sync-notification-spring-boot-starter/src/main/java/com/datasync/notification/delivery/**/*.java,data-sync-example/**/mapper/**/*.java,data-sync-example/**/entity/**/*.java
+alwaysApply: false
+---
+
+# 数据访问红线
+
+## SQL 位置
+
+- 生产端 SQL 写在与 Mapper 接口同包同名的 XML 中。新增 Mapper 放在 `mapper` 包，登记到 `MapperXmlRegistrar.BUILTIN_MAPPERS`，并在 `OutboxAutoConfiguration` 补齐绑定数据源模式下的 Bean。
+- 生产端总线 Mapper 必须标注 `@InterceptorIgnore(tenantLine = "true")`，避免接入方的租户插件改写 SQL。
+- 消费端和通知端的静态 SQL 写在 `META-INF/` 下的 `*-sql.xml`，用 `XmlSql.load` 读取。只有表名、列名由配置决定的动态语句才在 Java 中拼装。
+- 示例服务 SQL 写在 `src/main/resources/mapper/` 下的 XML。
+- 禁止 `@Select`、`@Update` 等注解 SQL。两张及以上表的关联一律写 XML。
+
+## 写法
+
+- 参数一律绑定：Mapper 用 `#{}`，JDBC 用 `?`。禁止 `${}` 和拼接参数值。动态表名、列名先用 `SqlTexts.isIdentifier` 校验，再用 `SqlTexts.quote` 引用。
+- 禁止 `SELECT *`。XML 注释写在语句标签外。
+- 避免嵌套子查询，优先用 `LEFT JOIN` 反连接。确需保留时在标签外注明原因和数据量判断。
+- 禁止 `FOR UPDATE`、`LOCK IN SHARE MODE`。并发抢占用条件更新，行锁沿用 `INSERT ... ON DUPLICATE KEY UPDATE`。
+- 循环里禁止逐条查询或写入。`IN` 和批量写入用 `Batches.forEachChunk` 分批，批大小取 `BusConstants` 中的上限。
+- 领取和清理语句必须带 `LIMIT`。租约和下次尝试时间用数据库时间 `NOW(3)` 计算。
+- 生产端 SQL 里的状态值与对应枚举一致，改枚举时同步检查 XML。
+- 新增 LIKE 时，只在生成匹配模式处转义一次 `%`、`_` 和转义符，转义逻辑收到 `SqlTexts`。
+
+## 数据范围
+
+- 总线后台任务跨租户运行，按 `domain` 或 `subscriber` 限定范围，不附加当前租户。已按租户隔离的入口（如 `RepublishService`）继续校验租户归属。
+- 示例服务的业务读写带 `tenant_id` 和 `is_deleted = 0`。`TenantSnapshotReader` 的快照查询不得过滤已逻辑删除的行。
+
+## 表结构
+
+- 总线表 DDL 只放在各 Starter 的 `META-INF/` 目录，一个文件一张表，使用 `CREATE TABLE IF NOT EXISTS`。
+- `schema-update` 只做非破坏性操作：生产端和通知端只建缺失的表，消费端镜像表只补缺失的列和索引。禁止删表、删列、改已有列。
+- 生产端和镜像表脚本每列、每个索引各占一行，名称用反引号，结尾的 `)` 另起一行，否则启动解析会漏列。
+- 改已有总线表结构属于升级变更，先说明存量库的迁移方式。

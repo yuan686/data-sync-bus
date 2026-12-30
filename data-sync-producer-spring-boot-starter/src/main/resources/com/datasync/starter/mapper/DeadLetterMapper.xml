@@ -2,6 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.datasync.starter.mapper.DeadLetterMapper">
 
+    <!-- 同一 (domain, event_id) 再次进入死信时复位为待重放，保留原死信主键。 -->
     <insert id="insert">
         INSERT INTO bus_dead_letter
             (id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
@@ -10,8 +11,25 @@
             (#{id}, #{eventId}, #{domain}, #{tenantId}, #{aggregateId}, #{aggregateVersion},
              #{op}, #{source}, #{payloadJson}, #{schemaVersion}, #{traceId}, #{shard},
              #{attempts}, #{failReason}, 0)
+        ON DUPLICATE KEY UPDATE
+            tenant_id = VALUES(tenant_id),
+            aggregate_id = VALUES(aggregate_id),
+            aggregate_version = VALUES(aggregate_version),
+            op = VALUES(op),
+            source = VALUES(source),
+            payload_json = VALUES(payload_json),
+            schema_version = VALUES(schema_version),
+            trace_id = VALUES(trace_id),
+            shard = VALUES(shard),
+            attempts = VALUES(attempts),
+            fail_reason = VALUES(fail_reason),
+            replay_status = 0,
+            replayed_time = NULL,
+            is_deleted = 0,
+            created_time = CURRENT_TIMESTAMP(3)
     </insert>
 
+    <!-- 同一 (domain, event_id) 再次进入死信时复位为待重放，保留原死信主键。 -->
     <insert id="batchInsert">
         INSERT INTO bus_dead_letter
             (id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
@@ -23,7 +41,22 @@
              #{letter.schemaVersion}, #{letter.traceId}, #{letter.shard}, #{letter.attempts},
              #{letter.failReason}, 0)
         </foreach>
-        ON DUPLICATE KEY UPDATE id = id
+        ON DUPLICATE KEY UPDATE
+            tenant_id = VALUES(tenant_id),
+            aggregate_id = VALUES(aggregate_id),
+            aggregate_version = VALUES(aggregate_version),
+            op = VALUES(op),
+            source = VALUES(source),
+            payload_json = VALUES(payload_json),
+            schema_version = VALUES(schema_version),
+            trace_id = VALUES(trace_id),
+            shard = VALUES(shard),
+            attempts = VALUES(attempts),
+            fail_reason = VALUES(fail_reason),
+            replay_status = 0,
+            replayed_time = NULL,
+            is_deleted = 0,
+            created_time = CURRENT_TIMESTAMP(3)
     </insert>
 
     <select id="listPending" resultType="com.datasync.starter.entity.DeadLetter">

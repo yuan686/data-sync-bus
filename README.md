@@ -31,7 +31,7 @@
 
 ## 模块与版本
 
-当前版本 `1.0.5`（JDK 21，Spring Boot 3.5.16）。依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`。
+当前版本 `1.0.6`（JDK 21，Spring Boot 3.5.16）。依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`。
 
 | 模块 | 职责 |
 |---|---|
@@ -48,21 +48,21 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.5</version>
+    <version>1.0.6</version>
 </dependency>
 
 <!-- 消费端：幂等镜像同步 / ChangeHandler -->
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.5</version>
+    <version>1.0.6</version>
 </dependency>
 
 <!-- 可选：可靠通知（传递依赖消费端 Starter） -->
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-notification-spring-boot-starter</artifactId>
-    <version>1.0.5</version>
+    <version>1.0.6</version>
 </dependency>
 ```
 

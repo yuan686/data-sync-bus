@@ -112,7 +112,7 @@ cursor_tenant_id  ──▶  cursor_scope_id  ──▶  cursor_aggregate_id
 
 ## 9. 源码映射
 
-| 源码路径 | 职责 |
+| 源码 | 职责 |
 |---|---|
 | `data-sync-common/.../republish/RepublishRequest.java`、`RepublishBatchView.java` | 手动回填请求与批次视图 DTO |
 | `starter/republish/RepublishService.java` | 手动建批、批次查询与租户校验 |

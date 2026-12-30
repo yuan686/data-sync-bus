@@ -1,0 +1,46 @@
+---
+description: common 与各 Starter 的模块边界、自动装配、线协议、事务、投递与消费红线
+globs: data-sync-common/src/main/java/**/*.java,data-sync-*-spring-boot-starter/src/main/java/**/*.java
+alwaysApply: false
+---
+
+# Starter 红线
+
+## 模块与接入边界
+
+- 包根与模块一一对应：`data-sync-common` 为 `com.datasync.common`，生产端为 `com.datasync.starter`，消费端为 `com.datasync.consumer`，通知端为 `com.datasync.notification`。禁止跨模块混用。
+- 面向接入方的入口保持小接口，值对象优先用 `record`。内部实现不新增为扩展点，除非有明确替换需求。
+- Starter 不定义 HTTP 接口、鉴权和登录上下文。租户由接入服务显式传入，共享请求 DTO 不携带 `tenantId`。
+- 已发布的公开 API、配置项名称和默认值、状态枚举值不随意改动；确需不兼容变更先问用户。
+
+## 自动装配与配置
+
+- Starter 组件只经 `config` 包的自动配置类和装配工厂创建，禁止用 `@Component`、`@Service`、`@ComponentScan`。新增自动配置类必须登记到 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`。
+- 允许接入方覆盖的 Bean 加 `@ConditionalOnMissingBean`。可选依赖用 `ObjectProvider` 获取。
+- 配置项放在本模块 `Properties` 类，沿用现有前缀：生产端 `bus`，消费端 `data-sync.consumer`，通知端 `data-sync.notification`。非法配置在启动时抛 `IllegalStateException`，提示写明配置键。
+- 生产端新增面向接入方注入的发布入口时，同步在 `DisabledBusAutoConfiguration` 提供关闭态实现。只写 outbox 模式（`bus.outbox.enabled=true`）不得依赖 Kafka 或 Redisson。
+- 数据源按各模块已有的绑定配置解析，不另行从容器按类型取全局 `DataSource` 或事务管理器。
+- 后台线程和线程池由对应的 `SmartLifecycle` 组件启停，线程名带 `bus-` 前缀，停止时必须释放。Kafka、Redisson 客户端由装配处或生命周期组件创建并负责关闭。
+
+## 线协议
+
+- `MessageEnvelope` 是生产端与消费端唯一的稳定契约。新增字段只能追加；不兼容变更升级 `SCHEMA_VERSION`，并保证消费端先兼容。
+- 信封只用 `EnvelopeCodec` 编解码，不使用接入方的 `ObjectMapper`。
+- Kafka 消息 key 固定为 `aggregateId`。`SCHEMA_VERSION_ID` 只用于 outbox / 死信，不进入 Kafka 消息。
+- `traceId` 只在业务事务内用 `TraceContext` 捕获，relay 不重新取值。死信重放保留原 `eventId`。
+
+## 事务、投递与消费
+
+- 写 outbox 只走 `OutboxWriter`，且必须处于业务事务内，用 `Transactions` 校验。聚合版本只经 `AggregateVersionLocker` 按主键升序加锁和递增；PAYLOAD 快照在持有版本锁之后读取。
+- 域工厂创建的非 Bean 组件用注入的 `TransactionTemplate` 划定事务，生产端使用 `busTransactionTemplate`。依赖提交结果的副作用放在 `afterCommit`。
+- 生产端主键用注入的 `SnowflakeIdGenerator`，保持时间戳左移 23 位的布局。
+- 分布式锁用 Redisson，锁键和频道由 `SyncProperties` 生成，各段用 `:` 分隔。
+- 领取任务用带前置状态的条件更新；领取后的续租和结果回写同时校验 `claim_token`，并处理影响行数为 0 的情况。
+- 消费端整批处理成功后才提交位点。失败停在本批重试，耗尽后暂停分区，禁止跳过失败记录。镜像写入按 `aggregate_version` 条件覆盖。
+- 通知处理器、收件箱和通知意图在同一本地事务内提交；外部渠道调用只在提交后由发送执行器进行。
+- 失败、超时和结果未知分开处理，不把失败吞掉或改写成成功。
+
+## 校验与异常
+
+- 共享 DTO 上的 Bean Validation 注解只供接入方使用，Starter 入口必须自行校验。
+- 生产端面向接入方的业务校验失败用 `BusinessValidations` / `BusinessException`，资源不存在用 `NotFoundException`。通用参数校验用 `Validations`。

@@ -77,23 +77,34 @@
   border-left-color: var(--vp-c-brand-2);
 }
 
-/* 表格：保留列对齐，超宽时横向滚动 */
+/* 表格铺满正文宽度，长路径与表头换行，避免把右侧列顶出可视区 */
 .vp-doc table {
-  display: block;
-  width: max-content;
-  min-width: 100%;
+  display: table;
+  width: 100%;
   max-width: 100%;
-  overflow-x: auto;
+  table-layout: auto;
+  overflow: visible;
   border-collapse: collapse;
   margin: 18px 0;
 }
 
-.vp-doc th {
-  white-space: nowrap;
+.vp-doc th,
+.vp-doc td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
 }
 
-.vp-doc td {
-  vertical-align: top;
+.vp-doc th {
+  hyphens: manual;
+}
+
+.vp-doc td code,
+.vp-doc th code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* 原理图与正文图片：统一卡片样式，点击进入全局查看器 */
