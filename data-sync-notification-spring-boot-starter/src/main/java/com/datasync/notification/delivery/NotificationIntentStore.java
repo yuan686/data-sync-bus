@@ -7,7 +7,8 @@ import com.datasync.common.support.XmlSql;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -229,7 +230,9 @@ public final class NotificationIntentStore {
         for (int attempt = 1; ; attempt++) {
             try {
                 return jdbc.update(sql, args);
-            } catch (PessimisticLockingFailureException e) {
+            } catch (CannotAcquireLockException | DeadlockLoserDataAccessException e) {
+                // Spring 6.x 对 MySQL 死锁(1213)与锁等待超时(1205)翻译为 CannotAcquireLockException，
+                // 其余数据库死锁为 DeadlockLoserDataAccessException，只匹配单一子类会让重试失效。
                 if (attempt >= DEADLOCK_MAX_ATTEMPTS) {
                     throw e;
                 }

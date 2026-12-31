@@ -2,6 +2,14 @@
 
 这篇专题解释变更是如何进入 `bus_outbox` 的，以及为什么每条变更必须携带单调递增的 `aggregate_version`。Relay 如何投递这些行见[Relay 投递机制](/guide/relay)。
 
+::: tip 核心要点
+- **原子性**：业务表、`bus_aggregate_version`、`bus_outbox` 共用业务事务，回滚一起回滚、提交一起生效。
+- **锁顺序**：版本行先按主键升序加写锁（`version = version`），再统一 `version = version + 1` 递增，固定升序降低死锁概率。
+- **同事务合并**：同一事务内对同一聚合的多次登记合并为一条 Outbox，最后一次操作决定 `op`。
+- **两种快照模式**：`PAYLOAD` 事务内写完整快照；`ID` 只登记主键、提交后由 Relay 回查——投到 Kafka 的信封都是完整的。
+- **唤醒只是加速**：`afterCommit` 唤醒丢失只影响投递时延，周期扫描兜底，不影响正确性。
+:::
+
 ## 1. 什么是 Outbox
 
 Outbox 是生产库中的一张事务性事件表 `bus_outbox`。业务服务更新业务表时，在同一个本地数据库事务中向 Outbox 插入一条或多条待发送事件；事务提交后事件才对 Relay 可见。Outbox 与业务表共享事务边界，但不共享 Kafka 的事务边界。
@@ -21,7 +29,7 @@ Outbox 行的核心字段（详见 `META-INF/data-sync/001-bus-outbox.sql`）：
 
 ## 2. 为什么需要 Outbox
 
-如果业务事务中直接发送 Kafka，就会出现「事务回滚但消息已发」或「事务提交但消息未发」的双写不一致（详见[Relay 投递机制 §2](/guide/relay#2-为什么不在业务事务中直接发送-kafka)）。
+如果业务事务中直接发送 Kafka，就会出现「事务回滚但消息已发」或「事务提交但消息未发」的双写不一致（详见[Relay 投递机制 §2](/guide/relay#_2-为什么不在业务事务中直接发送-kafka)）。
 
 常见替代方案的分析：
 

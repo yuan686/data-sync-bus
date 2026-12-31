@@ -1,67 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" role="img">
 <defs>
   <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
   <marker id="ar-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
   <style>
     text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
-    .ts { font-size: 12px; fill: #475569; }
+    .ts { font-size: 12px; fill: #64748b; }
     .tb { font-size: 15px; font-weight: 600; }
   </style>
 </defs>
-<rect x="0" y="0" width="1000" height="420" fill="#ffffff"/>
-<rect x="20" y="16" width="960" height="44" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<rect x="0" y="0" width="1120" height="460" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
 <text x="40" y="44" class="tb" text-anchor="start">bus_notification_intent 状态机（外部发送在业务事务之外，由数据库租约驱动）</text>
 
-<rect x="40" y="120" width="120" height="46" rx="23" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
-<text x="100" y="148" class="tb" text-anchor="middle">PENDING</text>
-<rect x="230" y="120" width="120" height="46" rx="23" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
-<text x="290" y="148" class="tb" text-anchor="middle">SENDING</text>
-<rect x="460" y="60" width="120" height="46" rx="23" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
-<text x="520" y="88" class="tb" text-anchor="middle">SENT</text>
-<rect x="460" y="180" width="120" height="46" rx="23" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
-<text x="520" y="208" class="tb" text-anchor="middle">RETRY_WAIT</text>
-<rect x="760" y="60" width="120" height="46" rx="23" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3"/>
-<text x="820" y="88" class="tb" text-anchor="middle">UNKNOWN</text>
-<rect x="760" y="180" width="120" height="46" rx="23" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3"/>
-<text x="820" y="208" class="tb" text-anchor="middle">FAILED</text>
-<rect x="425" y="318" width="210" height="42" rx="21" fill="#f1f5f9" stroke="#475569" stroke-width="1.3"/>
-<text x="530" y="344" class="ts" text-anchor="middle">RESOLVED / CANCELLED（人工终态）</text>
+<!-- 状态 -->
+<rect x="60" y="143" width="130" height="54" rx="27" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+<text x="125" y="176" class="tb" text-anchor="middle">PENDING</text>
+<rect x="280" y="143" width="130" height="54" rx="27" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+<text x="345" y="176" class="tb" text-anchor="middle">SENDING</text>
+<rect x="540" y="83" width="130" height="54" rx="27" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.4"/>
+<text x="605" y="116" class="tb" text-anchor="middle">SENT</text>
+<rect x="540" y="213" width="130" height="54" rx="27" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+<text x="605" y="246" class="tb" text-anchor="middle">RETRY_WAIT</text>
+<rect x="800" y="83" width="130" height="54" rx="27" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4"/>
+<text x="865" y="116" class="tb" text-anchor="middle">UNKNOWN</text>
+<rect x="800" y="213" width="130" height="54" rx="27" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4"/>
+<text x="865" y="246" class="tb" text-anchor="middle">FAILED</text>
+<rect x="500" y="323" width="210" height="54" rx="27" fill="#f1f5f9" stroke="#475569" stroke-width="1.4"/>
+<text x="605" y="356" class="tb" text-anchor="middle">RESOLVED / CANCELLED</text>
+<text x="605" y="374" class="ts" text-anchor="middle">人工终态</text>
 
-<line x1="160" y1="143" x2="225" y2="143" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="192" y="133" class="ts" text-anchor="middle">claim</text>
+<!-- PENDING → SENDING -->
+<line x1="190" y1="170" x2="276" y2="170" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="233" y="158" class="ts" text-anchor="middle">claim</text>
 
-<line x1="350" y1="132" x2="455" y2="86" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
-<text x="402" y="98" class="ts" text-anchor="middle">Delivered</text>
+<!-- SENDING → UNKNOWN（顶部通道） -->
+<path d="M410,152 H440 V68 H770 V110 H796" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#ar-red)"/>
+<text x="565" y="79" class="ts" text-anchor="middle">非幂等 Unknown / 适配器异常 / 返回 null</text>
 
-<line x1="350" y1="155" x2="455" y2="198" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="400" y="200" class="ts" text-anchor="middle">RetryableFailure / 幂等 Unknown</text>
+<!-- SENDING → SENT -->
+<path d="M410,152 H460 V110 H536" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
+<text x="466" y="128" class="ts" text-anchor="start">Delivered</text>
 
-<path d="M350,120 L410,120 L410,44 L755,82" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#ar-red)"/>
-<text x="600" y="38" class="ts" text-anchor="middle">非幂等 Unknown / 适配器异常 / 返回 null</text>
+<!-- SENDING → RETRY_WAIT -->
+<path d="M410,170 H490 V240 H536" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+<text x="496" y="208" class="ts" text-anchor="start">Retryable</text>
 
-<path d="M350,166 L420,166 L420,268 H820 V230" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#ar-red)"/>
-<text x="625" y="262" class="ts" text-anchor="middle">PermanentFailure / RetryableFailure 重试耗尽 / 渠道未注册</text>
+<!-- SENDING → FAILED（底部通道） -->
+<path d="M410,184 H455 V282 H770 V244 H796" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#ar-red)"/>
+<text x="560" y="298" class="ts" text-anchor="middle">PermanentFailure / 重试耗尽 / 渠道未注册</text>
 
-<path d="M460,190 L420,190 L420,160 L355,152" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar-blue)"/>
-<text x="400" y="180" class="ts" text-anchor="middle">退避到期再领取</text>
+<!-- RETRY_WAIT → SENDING（退避到期） -->
+<path d="M540,240 H508 V170 H414" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar-blue)"/>
 
-<path d="M580,190 L755,92" fill="none" stroke="#dc2626" stroke-width="1.5" marker-end="url(#ar-red)"/>
-<text x="678" y="126" class="ts" text-anchor="middle">expireExhausted（幂等）</text>
+<!-- RETRY_WAIT → UNKNOWN（幂等耗尽） -->
+<path d="M605,213 V160 H865 V141" fill="none" stroke="#dc2626" stroke-width="1.5" marker-end="url(#ar-red)"/>
+<text x="735" y="152" class="ts" text-anchor="middle">租约耗尽（幂等）</text>
 
-<line x1="580" y1="203" x2="755" y2="203" stroke="#dc2626" stroke-width="1.5" marker-end="url(#ar-red)"/>
-<text x="668" y="194" class="ts" text-anchor="middle">expireExhausted（非幂等）</text>
+<!-- RETRY_WAIT → FAILED（非幂等耗尽） -->
+<line x1="674" y1="240" x2="796" y2="240" stroke="#dc2626" stroke-width="1.5" marker-end="url(#ar-red)"/>
 
-<path d="M820,106 H902 V368 H638" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ar)"/>
-<text x="778" y="360" class="ts" text-anchor="middle">人工 resolve</text>
+<!-- 人工处置 -->
+<path d="M930,110 H960 V350 H714" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="830" y="366" class="ts" text-anchor="middle">人工 resolve</text>
+<path d="M865,267 V310 H605 V319" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="858" y="304" class="ts" text-anchor="end">人工 resolve / cancel</text>
+<path d="M125,197 V350 H496" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="240" y="366" class="ts" text-anchor="middle">人工 cancel</text>
 
-<path d="M820,226 V292 H638" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ar)"/>
-<text x="735" y="284" class="ts" text-anchor="middle">人工 resolve / cancel</text>
-
-<path d="M100,166 V339 H420" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ar)"/>
-<text x="200" y="330" class="ts" text-anchor="middle">人工 cancel</text>
-
-<text x="40" y="384" class="ts" text-anchor="start">注 1：SENDING 租约过期由 recoverExpired 回收至 RETRY_WAIT（幂等且有预算）或 UNKNOWN，不调用渠道；完成态回写均以 claim_token 围栏。</text>
-<text x="40" y="404" class="ts" text-anchor="start">注 2：Delivered 仅代表渠道受理，不等于用户已收到或已读；同一 orderingKey 的前序在 SENT / CANCELLED / RESOLVED 之前阻塞后序领取。</text>
+<text x="40" y="416" class="ts" text-anchor="start">注 1：SENDING 租约过期由 recoverExpired 回收至 RETRY_WAIT（幂等且有预算）或 UNKNOWN，不调用渠道；RETRY_WAIT 退避到期后回 SENDING 再领取；完成态回写以 claim_token 围栏。</text>
+<text x="40" y="436" class="ts" text-anchor="start">注 2：Delivered 仅代表渠道受理，不等于用户已收到或已读；同一 orderingKey 的前序在 SENT / CANCELLED / RESOLVED 之前阻塞后序领取。</text>
 </svg>

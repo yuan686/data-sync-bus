@@ -1,57 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" width="1000" height="400" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500" width="1120" height="500" role="img">
 <defs>
   <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
   <marker id="ar-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
   <style>
     text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
     .t { font-size: 14px; fill: #0f172a; }
-    .ts { font-size: 12px; fill: #475569; }
+    .ts { font-size: 12px; fill: #64748b; }
     .tb { font-size: 15px; font-weight: 600; }
   </style>
 </defs>
-<rect x="0" y="0" width="1000" height="400" fill="#ffffff"/>
-<rect x="20" y="16" width="960" height="44" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<rect x="0" y="0" width="1120" height="500" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
 <text x="40" y="44" class="tb" text-anchor="start">bus_outbox 投递状态机（status 字段；SENT / DEAD 由清理任务置 is_deleted=1）</text>
 
-<rect x="50" y="120" width="150" height="54" rx="27" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
-<text x="125" y="152" class="tb" text-anchor="middle">0 PENDING</text>
-<rect x="290" y="120" width="150" height="54" rx="27" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
-<text x="365" y="152" class="tb" text-anchor="middle">4 INFLIGHT</text>
-<rect x="560" y="68" width="150" height="54" rx="27" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
-<text x="635" y="100" class="tb" text-anchor="middle">1 SENT</text>
-<rect x="560" y="186" width="150" height="54" rx="27" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
-<text x="635" y="218" class="tb" text-anchor="middle">5 RETRY</text>
-<rect x="800" y="186" width="150" height="54" rx="27" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3"/>
-<text x="875" y="218" class="tb" text-anchor="middle">3 DEAD</text>
+<!-- 状态 -->
+<rect x="60" y="123" width="170" height="54" rx="27" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+<text x="145" y="156" class="tb" text-anchor="middle">0 PENDING</text>
+<rect x="330" y="123" width="170" height="54" rx="27" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+<text x="415" y="156" class="tb" text-anchor="middle">4 INFLIGHT</text>
+<rect x="610" y="66" width="170" height="54" rx="27" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.4"/>
+<text x="695" y="99" class="tb" text-anchor="middle">1 SENT</text>
+<rect x="610" y="196" width="170" height="54" rx="27" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+<text x="695" y="229" class="tb" text-anchor="middle">5 RETRY</text>
+<rect x="870" y="196" width="170" height="54" rx="27" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4"/>
+<text x="955" y="229" class="tb" text-anchor="middle">3 DEAD</text>
 
-<line x1="200" y1="147" x2="285" y2="147" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="242" y="136" class="ts" text-anchor="middle">claim / 抢占</text>
+<!-- PENDING → INFLIGHT -->
+<line x1="230" y1="150" x2="326" y2="150" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="278" y="138" class="ts" text-anchor="middle">claim / 抢占</text>
 
-<line x1="440" y1="132" x2="555" y2="98" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
-<text x="505" y="100" class="ts" text-anchor="middle">markSent</text>
-<text x="505" y="116" class="ts" text-anchor="middle">成功</text>
+<!-- INFLIGHT → SENT -->
+<path d="M500,135 H545 V93 H606" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
+<text x="522" y="112" class="ts" text-anchor="middle">markSent</text>
+<text x="796" y="99" class="ts" text-anchor="start">发送成功</text>
 
-<line x1="440" y1="160" x2="555" y2="208" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="492" y="214" class="ts" text-anchor="middle">markRetry</text>
-<text x="492" y="229" class="ts" text-anchor="middle">attempts+1</text>
+<!-- INFLIGHT → RETRY -->
+<path d="M500,165 H545 V223 H606" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+<text x="522" y="200" class="ts" text-anchor="middle">markRetry</text>
 
-<line x1="710" y1="213" x2="795" y2="213" stroke="#dc2626" stroke-width="1.8" marker-end="url(#ar-red)"/>
-<text x="752" y="202" class="ts" text-anchor="middle">重试超限</text>
+<!-- RETRY → DEAD -->
+<line x1="780" y1="223" x2="866" y2="223" stroke="#dc2626" stroke-width="1.8" marker-end="url(#ar-red)"/>
+<text x="823" y="211" class="ts" text-anchor="middle">重试超限</text>
 
-<path d="M560,192 L500,192 L500,160 L445,150" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar-blue)"/>
-<text x="520" y="178" class="ts" text-anchor="middle">到期再领取（tier1）</text>
+<!-- 租约过期回收：INFLIGHT → PENDING（顶部回环） -->
+<path d="M415,123 V92 H145 V119" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar-blue)"/>
+<text x="280" y="84" class="ts" text-anchor="middle">sweepExpiredLeases：租约过期回收（attempts 不变）</text>
 
-<path d="M365,174 V215 H125 V178" fill="none" stroke="#d97706" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar)"/>
-<text x="245" y="207" class="ts" text-anchor="middle">sweepExpiredLeases：租约过期回收（attempts 不变）</text>
+<!-- 到期再领取：RETRY → INFLIGHT（底部回环，走 x450 竖线，避开 fatal 竖线 x415） -->
+<path d="M695,250 V292 H450 V181" fill="none" stroke="#d97706" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar-amber)"/>
+<text x="572" y="310" class="ts" text-anchor="middle">next_attempt_at 到期再领取（tier1 优先级）</text>
 
-<path d="M440,145 H470 V292 H875 V244" fill="none" stroke="#dc2626" stroke-width="1.5" marker-end="url(#ar-red)"/>
-<text x="672" y="286" class="ts" text-anchor="middle">fatal 直达 markDead（同事务写 bus_dead_letter）</text>
+<!-- fatal 直达 DEAD（底部直连） -->
+<path d="M415,177 V336 H955 V254" fill="none" stroke="#dc2626" stroke-width="1.5" marker-end="url(#ar-red)"/>
+<text x="685" y="356" class="ts" text-anchor="middle">fatal：直达 markDead（同事务写 bus_dead_letter）</text>
 
-<path d="M875,244 H928 V344 H125 V178" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar)"/>
-<text x="520" y="338" class="ts" text-anchor="middle">DeadLetterService.replay：保留原 event_id，attempts 归零</text>
+<!-- 死信重放：DEAD → PENDING（最底部回环） -->
+<path d="M955,250 V404 H145 V181" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ar)"/>
+<text x="550" y="424" class="ts" text-anchor="middle">DeadLetterService.replay：保留原 event_id，attempts 归零重新排队</text>
 
-<text x="40" y="370" class="ts" text-anchor="start">状态码：0=PENDING · 1=SENT · 2=MERGED（兼容保留，不再写入） · 3=DEAD · 4=INFLIGHT · 5=RETRY</text>
-<text x="40" y="390" class="ts" text-anchor="start">所有状态回写均以 status=4 AND claim_token=? 围栏；同聚合按 aggregate_version 队头顺序投递，不同聚合互不影响。</text>
+<rect x="30" y="440" width="1060" height="46" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="458" class="ts" text-anchor="start">状态码：0=PENDING · 1=SENT · 2=MERGED（兼容保留，不再写入） · 3=DEAD · 4=INFLIGHT · 5=RETRY</text>
+<text x="48" y="476" class="ts" text-anchor="start">所有状态回写均以 status=4 AND claim_token=? 围栏；同聚合按 aggregate_version 队头顺序投递，不同聚合互不影响。</text>
 </svg>

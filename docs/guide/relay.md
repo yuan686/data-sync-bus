@@ -2,6 +2,14 @@
 
 Relay 是 `data-sync-bus` 生产端最核心的机制。它不是「后台线程扫表发 Kafka」这么简单：多个实例要协作分担分片，发送耗时可能跨越租约，发送成功与数据库回写之间天然存在故障窗口。本页从 Outbox 的双写问题出发，逐层解释 Relay 的每个组件为什么存在、如何协作、失败后怎样恢复。
 
+::: tip 核心要点
+- **分片保序**：`shard = floorMod(aggregateId, shardCount)`，同一聚合必落同一分片；领取 SQL 再按 `aggregate_version` 顺序出队。
+- **三层保护**：Redisson 分片锁（实例互斥）→ 数据库行租约（限时处理权）→ `claim_token` 围栏（失去租约的旧持有者无法回写状态）。
+- **发送期间续租**：等待 Kafka Future 期间持续续租，慢发送不会丢处理权。
+- **失败路径明确**：可重试错误按指数退避；不可重试错误与重试超限进 `bus_dead_letter`，保留原 `event_id` 支持人工重放。
+- **唤醒 + 兜底**：`afterCommit` 即时唤醒，`scan-interval-ms` 周期扫描兜底；唤醒丢失只影响时延。
+:::
+
 ## 1. 什么是 Relay
 
 要理解 Relay，先看 Outbox。业务服务需要同时完成两件事：

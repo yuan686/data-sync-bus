@@ -6,6 +6,7 @@ import com.datasync.common.envelope.MessageEnvelope;
 import com.datasync.common.envelope.Operation;
 import com.datasync.consumer.LocalMysql;
 import com.datasync.consumer.change.ChangeHandler;
+import com.datasync.consumer.mirror.ConsumerEventLogWriter;
 import com.datasync.consumer.mirror.MirrorDefinition;
 import com.datasync.consumer.mirror.SnapshotLoader;
 import com.datasync.consumer.runtime.DataSyncConsumers;
@@ -62,6 +63,9 @@ class DataSyncConsumersFactoryTest {
         jdbc.execute("CREATE TABLE IF NOT EXISTS category_mirror (category_id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL,"
                 + " name VARCHAR(8), is_deleted TINYINT NOT NULL, occurred_at DATETIME(3), aggregate_version BIGINT,"
                 + " synced_time DATETIME(3))");
+        MirrorSchemaInitializer.update(jdbc, ConsumerEventLogWriter.DEFAULT_TABLE,
+                ConsumerEventLogWriter.DEFAULT_TABLE, ConsumerEventLogWriter.DDL_CLASSPATH);
+        jdbc.update("DELETE FROM bus_consumer_event_log WHERE domain = ?", CATEGORY.name());
         domain.setEnabled(true);
         domain.setSchemaUpdate(false);
         properties.setBootstrapServers("unused:9092");
@@ -98,6 +102,38 @@ class DataSyncConsumersFactoryTest {
 
         assertThat(committed()).isZero();
         assertThat(names()).isEmpty();
+        assertThat(eventLogCount()).isZero();
+    }
+
+    @Test
+    void eventLogRecordsEveryDeliveredMessage() {
+        start(List.of(mirror()), message(1, 1, "一", 0), message(1, 2, "v2", 0), message(2, 1, "二", 1));
+
+        await(() -> committed() == 3);
+
+        // 镜像收敛到最新态
+        assertThat(names()).containsExactly("v2", "二");
+        // 留痕逐条完整记录：3 条消息 3 行，含来源位置与快照 JSON
+        assertThat(eventLogCount()).isEqualTo(3);
+        Map<String, Object> first = jdbc.queryForMap(
+                "SELECT kafka_partition, kafka_offset, payload_json FROM bus_consumer_event_log"
+                        + " WHERE event_id = 'e-1-1'");
+        assertThat(((Number) first.get("kafka_partition")).intValue()).isZero();
+        assertThat(((Number) first.get("kafka_offset")).longValue()).isZero();
+        assertThat((String) first.get("payload_json")).contains("\"name\":\"一\"");
+    }
+
+    @Test
+    void customWriterPathAlsoLogsEvents() {
+        List<Long> handled = Collections.synchronizedList(new ArrayList<>());
+        start(List.of(), List.of(recordingHandler(handled)),
+                message(1, 1, "分类一", 0), message(2, 1, "分类二", 1));
+
+        await(() -> committed() == 2);
+
+        assertThat(handled).containsExactly(1L, 2L);
+        assertThat(names()).isEmpty();
+        assertThat(eventLogCount()).isEqualTo(2);
     }
 
     @Test
@@ -318,6 +354,11 @@ class DataSyncConsumersFactoryTest {
 
     private List<String> names() {
         return jdbc.queryForList("SELECT name FROM category_mirror ORDER BY category_id", String.class);
+    }
+
+    private int eventLogCount() {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM bus_consumer_event_log WHERE domain = ?", Integer.class, CATEGORY.name());
     }
 
     private static void await(BooleanSupplier condition) {

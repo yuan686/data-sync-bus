@@ -2,10 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.datasync.starter.mapper.OutboxMapper">
 
+    <!-- 同聚合队头：LEFT JOIN 反连接，禁止嵌套子查询。单条查询按三级优先级一次取出：重试/回收 > CHANGE > REPUBLISH。
+         列名一律显式别名到驼峰属性：映射不依赖宿主/自建会话工厂的 mapUnderscoreToCamelCase 配置。 -->
     <sql id="claimColumns">
-        o.id, o.event_id, o.tenant_id, o.domain, o.aggregate_id, o.aggregate_version, o.shard, o.op, o.source,
-        o.payload_json, o.schema_version, o.trace_id, o.producer, o.status, o.attempts, o.next_attempt_at,
-        o.claim_token, o.lease_until, o.sent_time, o.last_error, o.created_time
+        o.id, o.event_id AS eventId, o.tenant_id AS tenantId, o.domain,
+        o.aggregate_id AS aggregateId, o.aggregate_version AS aggregateVersion, o.shard, o.op, o.source,
+        o.payload_json AS payloadJson, o.schema_version AS schemaVersion, o.trace_id AS traceId,
+        o.producer, o.status, o.attempts, o.next_attempt_at AS nextAttemptAt,
+        o.claim_token AS claimToken, o.lease_until AS leaseUntil, o.sent_time AS sentTime,
+        o.last_error AS lastError, o.created_time AS createdTime
     </sql>
 
     <insert id="insert">

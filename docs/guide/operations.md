@@ -25,12 +25,12 @@
 
 ## 2. 依赖准备
 
-### 2.1 数据库（MySQL 8）
+### 2.1 数据库（MySQL 5.7.8+）
 
 - 生产端表：`bus_outbox`、`bus_aggregate_version`、`bus_dead_letter`、`bus_republish_batch`（脚本位于 `META-INF/data-sync/`，按 `002 → 001 → 004 → 005` 等顺序执行，以生产端文档为准）。生产建议 `bus.schema-update=false`，由 DBA 预先执行并版本化管理。
 - 镜像表：由消费端 `MirrorDefinition.ddl` 描述；`schema-update=true`（默认）时启动创建缺失表/补缺列/索引，生产建议关闭后手工执行。
 - 通知表：`bus_notification_inbox`、`bus_notification_intent`（`META-INF/data-sync-notification/001-inbox.sql`、`002-intent.sql`）。生产建议 `data-sync.notification.schema-update=false`。
-- 事务隔离与锁：生产端领取采用单条查询 + 条件更新抢占，不依赖行锁语法，需要 MySQL 8.0+；消费端使用 `INSERT ... ON DUPLICATE KEY UPDATE`。长事务或锁等待会影响领取与写入，避免在业务事务内调用远程服务。
+- 事务隔离与锁：生产端领取采用单条查询 + 条件更新抢占，不依赖行锁语法，需要 MySQL 5.7.8+；消费端使用 `INSERT ... ON DUPLICATE KEY UPDATE`。长事务或锁等待会影响领取与写入，避免在业务事务内调用远程服务。
 - 字符集/时区：时间字段以数据库时间函数（`NOW(3)`）推进，建议应用与数据库时区一致（`bus.republish.zone` 只影响回填窗口与 cron 计算）。
 - 数据保留：
   - `bus_outbox` 已处理行按 `bus.cleanup.retain-days` 逻辑删除；需要物理归档时由 DBA 另建任务。

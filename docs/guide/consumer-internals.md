@@ -2,6 +2,14 @@
 
 消费端的职责不是「把 Kafka 消息写进表」这么简单：它必须在没有数据库事务与 Kafka Offset 原子提交的前提下，抵御重复投递、乱序覆盖、解析失败、数据库故障与 Rebalance。本页解释每一层机制的设计原因与真实执行顺序。
 
+::: tip 核心要点
+- **先写库后提交 Offset**：两者不是原子操作；写库在前，Offset 提交失败导致的重投由幂等写入兜住。
+- **整批单事务**：一次 poll 的整批消息在单个数据库事务内完成条件 UPSERT（或调用 `ChangeHandler`）。
+- **版本条件写入**：`aggregate_version >= 本地版本` 才写入，重复与乱序被挡在写库之前。
+- **批次折叠**：镜像写入路径下，同批次内同聚合的多条变更折叠为一次 UPSERT（`ChangeHandler` 收到的仍是原始批次）。
+- **失败不丢位点**：重试耗尽后暂停分区并保留位点，人工处理后再恢复，不会跳过消息。
+:::
+
 ## 1. 线程模型
 
 每个启用域的消费者由 `DataSyncConsumersFactory` 创建 `concurrency` 个 `ConsumerWorker`（默认 1，范围 1..64；`rebuild=true` 时强制为 1）。**每个 Worker 独占一个 `KafkaConsumer` 与一个守护线程**（线程名 `bus-sync-{topic 最后一段}`），在 `loop()` 的 `try (Consumer<String,String> c = consumerFactory.get())` 中持有；发生非预期 `WakeupException` 或 `RuntimeException` 时关闭并重建 consumer。

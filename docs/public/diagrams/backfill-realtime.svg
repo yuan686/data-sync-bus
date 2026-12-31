@@ -1,53 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 590" width="1120" height="590" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 592" width="1120" height="592" role="img">
 <defs>
-  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <marker id="ar-blue2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
   <style>
     text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
     .t { font-size: 14px; fill: #0f172a; }
-    .ts { font-size: 12px; fill: #475569; }
+    .ts { font-size: 12px; fill: #64748b; }
     .tb { font-size: 15px; font-weight: 600; }
     .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   </style>
 </defs>
-<rect x="0" y="0" width="1120" height="590" fill="#ffffff"/>
+<rect x="0" y="0" width="1120" height="592" fill="#ffffff"/>
+
 <rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
 <text x="40" y="44" class="tb" text-anchor="start">全量回填与实时变更协同：共用 Outbox / Relay，版本条件写入兜底跨实例正确性</text>
 
-<rect x="30" y="84" width="500" height="130" rx="10" fill="#eff6ff" stroke="#2563eb"/>
-<rect x="40" y="94" width="480" height="30" rx="6" fill="#2563eb"/>
-<text x="52" y="115" class="th" text-anchor="start">实时链路（CHANGE）</text>
-<text x="52" y="144" class="t" text-anchor="start">业务事务写业务表 + Outbox，aggregate_version 递增</text>
-<text x="52" y="168" class="t" text-anchor="start">afterCommit 唤醒 Relay；领取优先级 2</text>
-<text x="52" y="194" class="ts" text-anchor="start">RealtimeOverrideTracker.mark(...) 仅在事务提交后记录本进程主键（≤10000 条）</text>
+<!-- 实时链路 -->
+<rect x="30" y="84" width="500" height="134" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<path d="M40,84 H520 Q530,84 530,94 V114 H30 V94 Q30,84 40,84 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(44,90)">
+  <path d="M13,3 L6,11 H10 L8,17 L15,9 H11 Z"/>
+</g>
+<text x="72" y="105" class="th" text-anchor="start">实时链路（CHANGE）</text>
+<text x="52" y="138" class="t" text-anchor="start">业务事务写业务表 + Outbox，aggregate_version 递增</text>
+<text x="52" y="162" class="t" text-anchor="start">afterCommit 唤醒 Relay；领取优先级 2</text>
+<text x="52" y="192" class="ts" text-anchor="start">RealtimeOverrideTracker.mark(...) 仅在事务提交后记录本进程主键（≤10000 条）</text>
 
-<rect x="590" y="84" width="500" height="130" rx="10" fill="#f0fdfa" stroke="#0d9488"/>
-<rect x="600" y="94" width="480" height="30" rx="6" fill="#0d9488"/>
-<text x="612" y="115" class="th" text-anchor="start">回填链路（REPUBLISH / SNAPSHOT）</text>
-<text x="612" y="144" class="t" text-anchor="start">Manual / Scheduled 批次，三级游标：tenant → scope → aggregateId</text>
-<text x="612" y="168" class="t" text-anchor="start">分块锁版本 → 写 Outbox + 同事务推进游标；优先级 3</text>
-<text x="612" y="194" class="ts" text-anchor="start">夜间窗口 01:00–07:00 · 速率 50/s · 背压 5000 · 失败上限 3</text>
+<!-- 回填链路 -->
+<rect x="590" y="84" width="500" height="134" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<path d="M600,84 H1080 Q1090,84 1090,94 V114 H590 V94 Q590,84 600,84 Z" fill="#0d9488"/>
+<g class="ic" transform="translate(604,90)">
+  <path d="M4,14 V9 a6,6 0 0 1 12,0 v5"/>
+  <line x1="2" y1="14" x2="8" y2="14"/>
+  <line x1="12" y1="14" x2="18" y2="14"/>
+</g>
+<text x="632" y="105" class="th" text-anchor="start">回填链路（REPUBLISH / SNAPSHOT）</text>
+<text x="612" y="138" class="t" text-anchor="start">Manual / Scheduled 批次，三级游标：tenant → scope → aggregateId</text>
+<text x="612" y="162" class="t" text-anchor="start">分块锁版本 → 写 Outbox + 同事务推进游标；优先级 3</text>
+<text x="612" y="192" class="ts" text-anchor="start">夜间窗口 01:00–07:00 · 速率 50/s · 背压 5000 · 失败上限 3</text>
 
-<line x1="280" y1="214" x2="280" y2="254" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<line x1="840" y1="214" x2="840" y2="254" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
-<text x="190" y="240" class="ts" text-anchor="middle">写 Outbox</text>
-<text x="940" y="240" class="ts" text-anchor="middle">写 Outbox</text>
+<!-- 汇入共享 Outbox -->
+<line x1="280" y1="218" x2="280" y2="254" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<line x1="840" y1="218" x2="840" y2="254" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<text x="150" y="242" class="ts" text-anchor="middle">写 Outbox</text>
+<text x="910" y="242" class="ts" text-anchor="middle">写 Outbox</text>
 
-<rect x="30" y="256" width="1060" height="92" rx="10" fill="#fffbeb" stroke="#d97706"/>
-<rect x="40" y="266" width="1040" height="30" rx="6" fill="#d97706"/>
-<text x="52" y="287" class="th" text-anchor="start">共享 bus_outbox + Relay（分片锁、行租约、续租、退避、死信）</text>
-<text x="52" y="316" class="t" text-anchor="start">领取优先级：1 = RETRY / 回收 ｜ 2 = 首次 CHANGE ｜ 3 = 首次 REPUBLISH（回填为实时流量让路）</text>
+<!-- 共享 Outbox + Relay -->
+<rect x="30" y="256" width="1060" height="96" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
+<path d="M40,256 H1080 Q1090,256 1090,266 V286 H30 V266 Q30,256 40,256 Z" fill="#d97706"/>
+<g class="ic" transform="translate(44,259)">
+  <ellipse cx="10" cy="5" rx="7" ry="2.6"/>
+  <path d="M3,5 V15 c0,1.5 3.1,2.7 7,2.7 s7,-1.2 7,-2.7 V5"/>
+  <path d="M3,10 c0,1.5 3.1,2.7 7,2.7 s7,-1.2 7,-2.7"/>
+</g>
+<text x="72" y="277" class="th" text-anchor="start">共享 bus_outbox + Relay（分片锁、行租约、续租、退避、死信）</text>
+<text x="52" y="312" class="t" text-anchor="start">领取优先级：1 = RETRY / 回收 ｜ 2 = 首次 CHANGE ｜ 3 = 首次 REPUBLISH（回填为实时流量让路）</text>
 <text x="52" y="338" class="ts" text-anchor="start">Overriding 减载：writeSnapshot() 查询 overridesSince(domain, watermarkStart) 跳过本进程近期实时覆盖的主键</text>
 
-<line x1="560" y1="348" x2="560" y2="388" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<rect x="30" y="390" width="1060" height="82" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
-<text x="52" y="417" class="tb" text-anchor="start">Kafka：同一个 topic bus.v1.{domain}，key = aggregateId，v2 信封</text>
-<text x="52" y="444" class="t" text-anchor="start">回填快照在 Kafka 中可能晚于实时变更到达（网络、重试、优先级让路均会造成乱序）</text>
+<!-- Kafka -->
+<line x1="560" y1="352" x2="560" y2="388" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<rect x="30" y="390" width="1060" height="76" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="52" y="418" class="tb" text-anchor="start">Kafka：同一个 topic bus.v1.{domain}，key = aggregateId，v2 信封</text>
+<text x="52" y="446" class="t" text-anchor="start">回填快照在 Kafka 中可能晚于实时变更到达（网络、重试、优先级让路均会造成乱序）</text>
 
-<line x1="560" y1="472" x2="560" y2="506" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
-<rect x="30" y="508" width="1060" height="68" rx="10" fill="#f0fdf4" stroke="#16a34a"/>
-<text x="52" y="534" class="tb" text-anchor="start">最终正确性：bus_aggregate_version 行锁 + 消费端版本条件 UPSERT（新版本 &lt; 已存则忽略）</text>
-<text x="52" y="560" class="ts" text-anchor="start">RealtimeOverrideTracker 仅本 JVM 减载优化，不跨实例共享；绝不能作为跨实例一致性保证。</text>
+<!-- 最终正确性 -->
+<line x1="560" y1="466" x2="560" y2="502" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
+<rect x="30" y="504" width="1060" height="72" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
+<text x="52" y="532" class="tb" text-anchor="start">最终正确性：bus_aggregate_version 行锁 + 消费端版本条件 UPSERT（新版本 &lt; 已存则忽略）</text>
+<text x="52" y="558" class="ts" text-anchor="start">RealtimeOverrideTracker 仅本 JVM 减载优化，不跨实例共享；绝不能作为跨实例一致性保证。</text>
 </svg>

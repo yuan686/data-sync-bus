@@ -57,7 +57,7 @@ export default defineConfig({
         ]
       },
       {
-        text: 'v1.0.6',
+        text: 'v1.0.8',
         items: [
           { text: 'GitHub 仓库', link: REPO },
           { text: 'Issues', link: `${REPO}/issues` },

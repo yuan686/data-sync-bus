@@ -1,26 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 360" width="1040" height="360" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 430" width="1040" height="430" role="img">
 <defs>
-  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
   <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
-  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
-  <style>text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
-   .t { font-size: 15px; fill: #0f172a; } .ts { font-size: 13px; fill: #475569; }
-   .tb { font-size: 16px; font-weight: 600; } .th { font-size: 16px; font-weight: 700; fill: #fff; }</style>
-</defs><rect x="0" y="0" width="1040" height="360" fill="#ffffff"/>
+  <marker id="ar-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 14px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 15px; font-weight: 700; fill: #fff; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1040" height="430" fill="#ffffff"/>
+
 <rect x="20" y="16" width="1000" height="44" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
-<text x="40" y="44" class="tb" text-anchor="start">模块依赖方向（单向，生产端与消费端互不依赖）</text>
-<rect x="50" y="100" width="210" height="56" rx="28.0" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2"/>
-<text x="155.0" y="133.0" class="tb" text-anchor="middle">producer-starter</text>
-<rect x="50" y="210" width="210" height="56" rx="28.0" fill="#fffbeb" stroke="#d97706" stroke-width="1.2"/>
-<text x="155.0" y="243.0" class="tb" text-anchor="middle">consumer-starter</text>
-<rect x="400" y="155" width="240" height="56" rx="28.0" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.2"/>
-<text x="520.0" y="188.0" class="tb" text-anchor="middle">notification-starter（可选）</text>
-<rect x="790" y="155" width="200" height="56" rx="28.0" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.2"/>
-<text x="890.0" y="188.0" class="tb" text-anchor="middle">common（v2 契约）</text>
-<line x1="260" y1="128" x2="785" y2="178" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<line x1="260" y1="238" x2="785" y2="188" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>
-<line x1="640" y1="183" x2="785" y2="183" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
-<text x="325" y="196.0" class="ts" text-anchor="middle">依赖 common</text>
-<text x="325" y="218.4" class="ts" text-anchor="middle">不直接依赖</text>
+<text x="40" y="44" class="tb" text-anchor="start">模块依赖方向：单向依赖，生产端与消费端互不依赖</text>
+
+<!-- 生产端 Starter -->
+<rect x="60" y="96" width="300" height="118" rx="10" fill="#eff6ff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M70,96 H350 Q360,96 360,106 V130 H60 V106 Q60,96 70,96 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(74,103)">
+  <ellipse cx="10" cy="5" rx="7" ry="2.6"/>
+  <path d="M3,5 V15 c0,1.5 3.1,2.7 7,2.7 s7,-1.2 7,-2.7 V5"/>
+  <path d="M3,10 c0,1.5 3.1,2.7 7,2.7 s7,-1.2 7,-2.7"/>
+</g>
+<text x="104" y="119" class="th" text-anchor="start">producer-starter</text>
+<text x="78" y="152" class="t" text-anchor="start">Outbox 写入与聚合版本管理</text>
+<text x="78" y="174" class="t" text-anchor="start">Relay 投递、死信与全量回填</text>
+<text x="78" y="196" class="t" text-anchor="start">自动建表、清理与监控</text>
+
+<!-- 消费端 Starter -->
+<rect x="680" y="96" width="300" height="118" rx="10" fill="#fffbeb" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M690,96 H970 Q980,96 980,106 V130 H680 V106 Q680,96 690,96 Z" fill="#d97706"/>
+<g class="ic" transform="translate(694,103)">
+  <path d="M3,8 V16.5 H17 V8"/>
+  <path d="M1.5,8 H18.5 L16,3.5 H4 Z"/>
+  <line x1="10" y1="11.5" x2="10" y2="14.5"/>
+</g>
+<text x="724" y="119" class="th" text-anchor="start">consumer-starter</text>
+<text x="698" y="152" class="t" text-anchor="start">Kafka 订阅与批量解析</text>
+<text x="698" y="174" class="t" text-anchor="start">镜像表幂等写入</text>
+<text x="698" y="196" class="t" text-anchor="start">ChangeHandler 与追平判断</text>
+
+<!-- 可靠通知 Starter（可选） -->
+<rect x="680" y="252" width="300" height="104" rx="10" fill="#f0fdf4" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M690,252 H970 Q980,252 980,262 V286 H680 V262 Q680,252 690,252 Z" fill="#16a34a"/>
+<g class="ic" transform="translate(694,259)">
+  <path d="M10,3.5 c-3,0 -4.5,2.2 -4.5,4.5 V12 l-2,2.5 H16.5 L14.5,12 V8 c0,-2.3 -1.5,-4.5 -4.5,-4.5 Z"/>
+  <path d="M8,16.5 c0,1.2 0.9,2 2,2 s2,-0.8 2,-2"/>
+</g>
+<text x="724" y="275" class="th" text-anchor="start">notification-starter（可选）</text>
+<text x="698" y="308" class="t" text-anchor="start">事务 Inbox 与通知意图状态机</text>
+<text x="698" y="330" class="t" text-anchor="start">复用消费内核，按需引入</text>
+
+<!-- common 契约模块 -->
+<rect x="370" y="300" width="240" height="86" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M380,300 H600 Q610,300 610,310 V334 H370 V310 Q370,300 380,300 Z" fill="#475569"/>
+<g class="ic" transform="translate(384,307)">
+  <rect x="4" y="2.5" width="12" height="15" rx="1.5"/>
+  <line x1="7" y1="7" x2="13" y2="7"/>
+  <line x1="7" y1="10.5" x2="13" y2="10.5"/>
+  <line x1="7" y1="14" x2="10.5" y2="14"/>
+</g>
+<text x="414" y="323" class="th" text-anchor="start">common（v2 契约）</text>
+<text x="388" y="356" class="t" text-anchor="start">MessageEnvelope 信封</text>
+<text x="388" y="376" class="ts" text-anchor="start">EnvelopeCodec · 枚举 · DTO</text>
+
+<!-- 依赖箭头：producer → common（正交折线） -->
+<path d="M210,214 V254 H470 V296" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="340" y="246" class="ts" text-anchor="middle">依赖 common</text>
+
+<!-- 依赖箭头：consumer → common（正交折线） -->
+<path d="M760,214 V254 H580 V296" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+<text x="664" y="246" class="ts" text-anchor="middle">依赖 common</text>
+
+<!-- 通知 → 消费端（向上依赖） -->
+<line x1="830" y1="252" x2="830" y2="218" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<text x="846" y="238" class="ts" text-anchor="start">传递依赖</text>
+
+<rect x="30" y="394" width="980" height="30" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="414" class="ts" text-anchor="start">生产端与消费端互不依赖；通知模块仅依赖消费端，不影响生产端；示例模块按角色分别依赖对应 starter。</text>
 </svg>

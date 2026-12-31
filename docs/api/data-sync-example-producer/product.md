@@ -5,7 +5,7 @@
 | 服务 | `data-sync-example-producer` |
 | 模块 | `product` |
 | 接口范围 | 对外接口 |
-| 契约来源 | `data-sync-example/producer/src/main/java/com/datasync/example/producer/controller/ProductController.java`（基于当前代码 v1.0.7，2026-12-28） |
+| 契约来源 | `data-sync-example/producer/src/main/java/com/datasync/example/producer/controller/ProductController.java`（基于当前代码 v1.0.8，2026-12-28） |
 | 文档版本 / 更新时间 | v1 / 2026-12-28 |
 | 变更记录 | v1：按认证上下文提供租户身份、移除请求中的 `tenantId`、统一分页参数 |
 

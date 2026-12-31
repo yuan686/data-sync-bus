@@ -32,7 +32,7 @@
 
 ## 模块与版本
 
-当前版本 `1.0.7`（JDK 21，Spring Boot 3.5.16）。依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`。
+当前版本 `1.0.8`（JDK 21，Spring Boot 3.5.16）。依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`。
 
 | 模块 | 职责 |
 |---|---|
@@ -49,21 +49,21 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
 </dependency>
 
 <!-- 消费端：幂等镜像同步 / ChangeHandler -->
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
 </dependency>
 
 <!-- 可选：可靠通知（传递依赖消费端 Starter） -->
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-notification-spring-boot-starter</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
 </dependency>
 ```
 
@@ -115,6 +115,10 @@ MirrorDefinition<Product> productMirror() {
 data-sync:
   consumer:
     bootstrap-servers: 127.0.0.1:9092
+    # 事件留痕默认开启：每条投递一行写入 bus_consumer_event_log，与镜像写入同事务，重投幂等
+    event-log:
+      enabled: true
+      # table: mydb.bus_consumer_event_log
     domains:
       product:
         enabled: true
@@ -128,12 +132,12 @@ data-sync:
 | 组件 | 要求 |
 |---|---|
 | JDK / Spring Boot / Maven | JDK 21、Spring Boot 3.5.x、Maven 3.9+ |
-| MySQL 8 | 必需：`json` 列、`ON DUPLICATE KEY UPDATE`、`NOW(3)`；SQL 依赖 MySQL 语法 |
+| MySQL 5.7.8+（8.x 已回归验证） | 必需：`json` 列、`ON DUPLICATE KEY UPDATE`、`NOW(3)`（均为 5.7 支持项）；SQL 依赖 MySQL 语法 |
 | Kafka | 必需：生产端 `kafka-clients` Producer，消费端 Consumer |
 | Redis | 仅生产端 `bus.enabled=true` 时必需（Redisson 分片锁、广播唤醒）；只写 Outbox（`bus.outbox.enabled=true`）及消费端都不需要 |
 | 数据库驱动与连接池 | Starter 不包含，由接入工程自行提供（如 `mysql-connector-j`、`spring-boot-starter-jdbc`） |
 
-自动建表：`bus.schema-update=true` 仅创建生产端缺失的 4 张表、不改动已有表；消费端镜像表与通知表可补缺列/索引；生产环境建议按 `META-INF/data-sync*/*.sql` 脚本由 DBA 管理表结构。
+自动建表：`bus.schema-update=true` 仅创建生产端缺失的 4 张表、不改动已有表；消费端镜像表与通知表可补缺列/索引；事件留痕表 `bus_consumer_event_log` 随 `event-log.enabled=true` 自动创建；生产环境建议按 `META-INF/data-sync*/*.sql` 脚本由 DBA 管理表结构。
 
 ## 文档与示例
 

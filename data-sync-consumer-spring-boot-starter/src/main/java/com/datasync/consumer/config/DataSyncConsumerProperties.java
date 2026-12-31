@@ -43,6 +43,20 @@ public class DataSyncConsumerProperties {
     private int concurrency = 1;
     /** 按数据域配置。域名含下划线时 YAML 键需写成 {@code "[a_b]"}。 */
     private Map<String, Domain> domains = new LinkedHashMap<>();
+    /** 消费端事件留痕。默认开启：每条投递一行写入留痕表，与镜像写入同事务，保证消息内容不丢失。 */
+    private EventLog eventLog = new EventLog();
+
+    /** 消费端事件留痕配置。 */
+    @Data
+    public static class EventLog {
+        /**
+         * 是否开启事件留痕。默认 {@code true}：自动建表 {@code bus_consumer_event_log}，
+         * 每条投递记录完整快照与 Kafka 位置，重投幂等（event_id 主键）。
+         */
+        private boolean enabled = true;
+        /** 留痕表名，可带库名 {@code db.table}。默认 {@code bus_consumer_event_log}。 */
+        private String table;
+    }
 
     /** 单个消费域的差异配置。 */
     @Data

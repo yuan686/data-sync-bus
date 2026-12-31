@@ -4,7 +4,8 @@
 -- 用途：处理器在业务事务内登记动作，提交后由独立执行器领取并调用 NotificationSender 发送
 -- status：PENDING / SENDING / RETRY_WAIT / SENT / FAILED / UNKNOWN / CANCELLED / RESOLVED
 -- 顺序：同 (subscriber, channel, ordering_key) 的已提交意图按 id 串行，前序未终态时阻塞后序
--- 方言：MySQL 8（utf8mb4_0900_ai_ci）
+-- 字符集与排序规则：utf8mb4 / utf8mb4_general_ci（MySQL 5.7.8+ 与 8.x 通用；5.7 无 utf8mb4_0900_ai_ci）
+-- 行格式显式 ROW_FORMAT=DYNAMIC；5.7 下超过 767 字节的索引（如通知表唯一键）依赖 5.7.7+ 默认 innodb_large_prefix=ON，关闭该参数的旧实例需先开启再执行脚本
 -- 回滚（需运维授权且确认无在途发送）：DROP TABLE `bus_notification_intent`;
 -- ============================================================================
 
@@ -37,4 +38,4 @@ CREATE TABLE IF NOT EXISTS bus_notification_intent (
     UNIQUE KEY uk_bus_notification_action (subscriber, domain, event_id, action_key) COMMENT '同一事件内动作 key 唯一；重复投递不产生重复意图',
     KEY idx_bus_notification_claim (status, next_attempt_time, id) COMMENT '索引：执行器按状态与下次尝试时间领取到期意图',
     KEY idx_bus_notification_order (subscriber, channel, ordering_key, id) COMMENT '索引：按订阅/渠道/排序键反连接检查前序未完成意图'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='可靠通知意图表：事务外发送、租约领取、重试与人工处置';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='可靠通知意图表：事务外发送、租约领取、重试与人工处置';

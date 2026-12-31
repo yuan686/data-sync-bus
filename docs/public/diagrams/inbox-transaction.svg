@@ -1,54 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 560" width="1080" height="560" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img">
 <defs>
   <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
-  <marker id="ar-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
   <style>
     text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
     .t { font-size: 14px; fill: #0f172a; }
-    .ts { font-size: 12px; fill: #475569; }
+    .ts { font-size: 12px; fill: #64748b; }
     .tb { font-size: 15px; font-weight: 600; }
     .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   </style>
 </defs>
-<rect x="0" y="0" width="1080" height="560" fill="#ffffff"/>
-<rect x="20" y="16" width="1040" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="0" y="0" width="1120" height="560" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
 <text x="40" y="44" class="tb" text-anchor="start">Inbox 入站事务（每条事件独立事务：业务写入 + 收件箱 + 通知意图原子提交）</text>
 
-<rect x="40" y="82" width="300" height="62" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+<rect x="40" y="82" width="340" height="62" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
 <text x="190" y="108" class="tb" text-anchor="middle">Kafka 消费（ConsumerWorker）</text>
 <text x="190" y="132" class="ts" text-anchor="middle">独立消费组，默认 auto-offset-reset=latest</text>
+<line x1="380" y1="113" x2="412" y2="113" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<rect x="416" y="82" width="664" height="62" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="436" y="108" class="tb" text-anchor="start">NotificationEventProcessor.upsertBatch：逐条事件开启本地事务</text>
+<text x="436" y="132" class="ts" text-anchor="start">须与业务写入使用同一个 DataSource，TransactionTemplate 才能加入同一事务</text>
 
-<line x1="340" y1="113" x2="400" y2="113" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<rect x="402" y="82" width="638" height="62" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
-<text x="420" y="108" class="tb" text-anchor="start">NotificationEventProcessor.upsertBatch：逐条事件开启本地事务</text>
-<text x="420" y="132" class="ts" text-anchor="start">须与业务写入使用同一个 DataSource，TransactionTemplate 才能加入同一事务</text>
-
-<rect x="40" y="168" width="1000" height="252" rx="10" fill="#eff6ff" fill-opacity="0.35" stroke="#93c5fd" stroke-dasharray="6,4"/>
+<rect x="40" y="168" width="1040" height="252" rx="10" fill="#eff6ff" fill-opacity="0.35" stroke="#93c5fd" stroke-dasharray="6,4"/>
 <text x="58" y="194" class="tb" text-anchor="start">单事件本地事务边界</text>
 
-<rect x="60" y="208" width="460" height="84" rx="10" fill="#fff" stroke="#2563eb"/>
-<rect x="70" y="218" width="440" height="28" rx="6" fill="#2563eb"/>
-<text x="82" y="237" class="th" text-anchor="start">① Inbox 去重登记</text>
-<text x="82" y="266" class="t" text-anchor="start">INSERT bus_notification_inbox(subscriber, domain, event_id)</text>
-<text x="82" y="284" class="ts" text-anchor="start">唯一键冲突 → 已接受，直接 return（不调用业务处理器）</text>
+<rect x="60" y="208" width="470" height="84" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<path d="M70,208 H520 Q530,208 530,218 V238 H60 V218 Q60,208 70,208 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(74,211)">
+  <rect x="4" y="9" width="12" height="9" rx="1.5"/>
+  <path d="M6.5,9 V6.5 a3.5,3.5 0 0 1 7,0 V9"/>
+  <line x1="8" y1="13" x2="12" y2="13"/>
+</g>
+<text x="100" y="229" class="th" text-anchor="start">① Inbox 去重登记</text>
+<text x="80" y="262" class="t" text-anchor="start">INSERT bus_notification_inbox(subscriber, domain, event_id)</text>
+<text x="80" y="282" class="ts" text-anchor="start">唯一键冲突 → 已接受，直接 return（不调用业务处理器）</text>
 
-<line x1="520" y1="250" x2="570" y2="250" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<rect x="572" y="208" width="448" height="84" rx="10" fill="#fff" stroke="#0d9488"/>
-<rect x="582" y="218" width="428" height="28" rx="6" fill="#0d9488"/>
-<text x="594" y="237" class="th" text-anchor="start">② 回填过滤 + NotificationHandler.handle</text>
-<text x="594" y="266" class="t" text-anchor="start">include-backfill=false 且 REPUBLISH/SNAPSHOT → 只登记跳过</text>
-<text x="594" y="284" class="ts" text-anchor="start">业务写通知表；actions.enqueue(...) 登记外部动作并返回 intentId</text>
+<line x1="530" y1="250" x2="582" y2="250" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<rect x="586" y="208" width="474" height="84" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.3"/>
+<path d="M596,208 H1050 Q1060,208 1060,218 V238 H586 V218 Q586,208 596,208 Z" fill="#0d9488"/>
+<text x="616" y="229" class="th" text-anchor="start">② 回填过滤 + NotificationHandler.handle</text>
+<text x="606" y="262" class="t" text-anchor="start">include-backfill=false 且 REPUBLISH/SNAPSHOT → 只登记跳过</text>
+<text x="606" y="282" class="ts" text-anchor="start">业务写通知表；actions.enqueue(...) 登记外部动作并返回 intentId</text>
 
-<line x1="796" y1="292" x2="796" y2="318" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="140" y="320" width="800" height="80" rx="10" fill="#f0fdfa" stroke="#0d9488"/>
-<text x="158" y="346" class="tb" text-anchor="start">③ actions 非空 → 批量 INSERT bus_notification_intent（status = PENDING）</text>
-<text x="158" y="374" class="t" text-anchor="start">提交：业务表 + Inbox 行 + Intent 行原子生效 ｜ 异常：三者一起回滚，Kafka 重投后重新处理</text>
+<line x1="823" y1="292" x2="823" y2="316" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="140" y="320" width="840" height="80" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<text x="158" y="348" class="tb" text-anchor="start">③ actions 非空 → 批量 INSERT bus_notification_intent（status = PENDING）</text>
+<text x="158" y="376" class="t" text-anchor="start">提交：业务表 + Inbox 行 + Intent 行原子生效 ｜ 异常：三者一起回滚，Kafka 重投后重新处理</text>
 
-<line x1="540" y1="420" x2="540" y2="458" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
-<rect x="40" y="460" width="1000" height="84" rx="10" fill="#f0fdf4" stroke="#16a34a"/>
-<text x="58" y="486" class="tb" text-anchor="start">位点推进与故障语义</text>
-<text x="58" y="512" class="t" text-anchor="start">整批成功后 commitSync；位点提交失败时重投事件被 Inbox 唯一键挡住，不重复执行处理器。</text>
-<text x="58" y="534" class="ts" text-anchor="start">框架不提供 Inbox 自动清理或 TTL；保留窗口须覆盖 Kafka 保留期、位点重置与灾备回溯范围。</text>
+<line x1="560" y1="400" x2="560" y2="438" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
+<rect x="40" y="442" width="1040" height="98" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
+<text x="58" y="470" class="tb" text-anchor="start">位点推进与故障语义</text>
+<text x="58" y="498" class="t" text-anchor="start">整批成功后 commitSync；位点提交失败时重投事件被 Inbox 唯一键挡住，不重复执行处理器。</text>
+<text x="58" y="522" class="ts" text-anchor="start">框架不提供 Inbox 自动清理或 TTL；保留窗口须覆盖 Kafka 保留期、位点重置与灾备回溯范围。</text>
 </svg>

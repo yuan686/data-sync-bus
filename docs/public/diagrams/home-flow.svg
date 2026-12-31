@@ -1,41 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 330" width="1120" height="330" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 360" width="1120" height="360" role="img">
 <defs>
-  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
-  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
-  <style>text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
-   .t { font-size: 15px; fill: #0f172a; } .ts { font-size: 13px; fill: #475569; }
-   .tb { font-size: 16px; font-weight: 600; } .th { font-size: 16px; font-weight: 700; fill: #fff; }</style>
-</defs><rect x="0" y="0" width="1120" height="330" fill="#ffffff"/>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 14px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 15px; font-weight: 700; fill: #fff; }
+    .step { font-size: 13px; font-weight: 700; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1120" height="360" fill="#ffffff"/>
+
 <rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
-<text x="40" y="44" class="tb" text-anchor="start">一条业务事务驱动的链路，同时服务数据同步与消息通知</text>
-<rect x="30" y="82" width="300" height="180" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M40,82 H320 Q330,82 330,92 V116 H30 V92 Q30,82 40,82 Z" fill="#2563eb"/>
-<text x="44" y="105" class="th" text-anchor="start">业务事务</text>
-<text x="44" y="136.0" class="t" text-anchor="start">写业务主表</text>
-<text x="44" y="158.4" class="t" text-anchor="start">ChangePublisher / ChangeRecorder</text>
-<text x="44" y="180.8" class="t" text-anchor="start">BusinessEventPublisher</text>
-<text x="44" y="203.2" class="t" text-anchor="start">同一事务写 bus_outbox</text>
-<text x="44" y="225.6" class="t" text-anchor="start">提交后唤醒投递</text>
-<line x1="330" y1="172" x2="380" y2="172" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="355" y="160" class="ts" text-anchor="middle">同一事务 / 提交后唤醒</text>
-<rect x="380" y="82" width="340" height="180" rx="10" fill="#f0fdfa" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M390,82 H710 Q720,82 720,92 V116 H380 V92 Q380,82 390,82 Z" fill="#0d9488"/>
-<text x="394" y="105" class="th" text-anchor="start">生产端 Starter</text>
-<text x="394" y="136.0" class="t" text-anchor="start">RelayWorker：分片锁 + 条件更新抢占</text>
-<text x="394" y="158.4" class="t" text-anchor="start">按聚合版本有序投递 Kafka</text>
-<text x="394" y="180.8" class="t" text-anchor="start">成功 / 退避重试 / 死信分类推进</text>
-<text x="394" y="203.2" class="t" text-anchor="start">全量回填与逻辑清理</text>
-<line x1="720" y1="172" x2="770" y2="172" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<text x="745" y="160" class="ts" text-anchor="middle">Kafka</text>
-<rect x="770" y="82" width="320" height="180" rx="10" fill="#fffbeb" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M780,82 H1080 Q1090,82 1090,92 V116 H770 V92 Q770,82 780,82 Z" fill="#d97706"/>
-<text x="784" y="105" class="th" text-anchor="start">消费端 Starter</text>
-<text x="784" y="136.0" class="t" text-anchor="start">订阅 topic，批量拉取解析信封</text>
-<text x="784" y="158.4" class="t" text-anchor="start">幂等写镜像表（MirrorDefinition）</text>
-<text x="784" y="180.8" class="t" text-anchor="start">自定义回调（ChangeHandler）</text>
-<text x="784" y="203.2" class="t" text-anchor="start">可靠通知（收件箱 + 通知意图）</text>
-<rect x="30" y="284" width="1060" height="34" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
-<text x="48" y="306" class="ts" text-anchor="start">业务回滚时业务数据与 outbox 一起回滚；Kafka 投递为至少一次，消费端以版本条件 / 收件箱保证幂等。</text>
+<g class="ic" transform="translate(40,24)" style="stroke:#2563eb">
+  <rect x="3" y="2.5" width="14" height="15" rx="1.5"/>
+  <line x1="6.5" y1="7" x2="13.5" y2="7"/>
+  <line x1="6.5" y1="10.5" x2="13.5" y2="10.5"/>
+  <line x1="6.5" y1="14" x2="10.5" y2="14"/>
+</g>
+<text x="70" y="44" class="tb" text-anchor="start">一条业务事务驱动的链路，同时服务数据同步与消息通知</text>
+
+<!-- ① 业务事务 -->
+<rect x="30" y="84" width="310" height="210" rx="10" fill="#eff6ff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M40,84 H330 Q340,84 340,94 V118 H30 V94 Q30,84 40,84 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(44,91)">
+  <path d="M4,3 H16 V17 H4 Z"/>
+  <path d="M4,7 H10 V17 H4 Z" fill="rgba(255,255,255,0.25)"/>
+  <line x1="12" y1="7" x2="16" y2="7" stroke-width="1.3"/>
+  <line x1="12" y1="10.5" x2="16" y2="10.5" stroke-width="1.3"/>
+</g>
+<text x="74" y="107" class="th" text-anchor="start">业务事务</text>
+<text x="48" y="146" class="t" text-anchor="start">写业务主表</text>
+<text x="48" y="172" class="t" text-anchor="start">ChangePublisher / ChangeRecorder</text>
+<text x="48" y="198" class="t" text-anchor="start">BusinessEventPublisher</text>
+<text x="48" y="224" class="t" text-anchor="start">同一事务写 bus_outbox</text>
+<text x="48" y="250" class="t" text-anchor="start">提交后唤醒投递</text>
+
+<!-- ② 生产端 Starter -->
+<rect x="390" y="84" width="340" height="210" rx="10" fill="#f0fdfa" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M400,84 H720 Q730,84 730,94 V118 H390 V94 Q390,84 400,84 Z" fill="#0d9488"/>
+<g class="ic" transform="translate(404,91)">
+  <circle cx="10" cy="10" r="3"/>
+  <path d="M10,3 V6 M10,14 V17 M3,10 H6 M14,10 H17"/>
+  <path d="M4.8,4.8 L7,7 M13,13 L15.2,15.2 M15.2,4.8 L13,7 M7,13 L4.8,15.2"/>
+</g>
+<text x="434" y="107" class="th" text-anchor="start">生产端 Starter</text>
+<text x="408" y="146" class="t" text-anchor="start">RelayWorker：分片锁 + 条件更新抢占</text>
+<text x="408" y="172" class="t" text-anchor="start">按聚合版本有序投递 Kafka</text>
+<text x="408" y="198" class="t" text-anchor="start">成功 / 退避重试 / 死信分类推进</text>
+<text x="408" y="224" class="t" text-anchor="start">全量回填与逻辑清理</text>
+<text x="408" y="250" class="ts" text-anchor="start">失败可恢复：状态与租约都落在数据库</text>
+
+<!-- ③ 消费端 Starter -->
+<rect x="780" y="84" width="310" height="210" rx="10" fill="#fffbeb" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M790,84 H1080 Q1090,84 1090,94 V118 H780 V94 Q780,84 790,84 Z" fill="#d97706"/>
+<g class="ic" transform="translate(794,91)">
+  <path d="M3,8 V16.5 H17 V8"/>
+  <path d="M1.5,8 H18.5 L16,3.5 H4 Z"/>
+  <line x1="10" y1="11.5" x2="10" y2="14.5"/>
+</g>
+<text x="824" y="107" class="th" text-anchor="start">消费端 Starter</text>
+<text x="798" y="146" class="t" text-anchor="start">订阅 topic，批量拉取解析信封</text>
+<text x="798" y="172" class="t" text-anchor="start">幂等写镜像表（MirrorDefinition）</text>
+<text x="798" y="198" class="t" text-anchor="start">自定义回调（ChangeHandler）</text>
+<text x="798" y="224" class="t" text-anchor="start">可靠通知（收件箱 + 通知意图）</text>
+<text x="798" y="250" class="ts" text-anchor="start">多消费组互不影响，各自独立订阅</text>
+
+<!-- 步骤箭头 -->
+<line x1="342" y1="189" x2="386" y2="189" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="364" y="172" class="step" fill="#2563eb" text-anchor="middle">①</text>
+<text x="364" y="208" class="ts" text-anchor="middle">原子登记</text>
+
+<line x1="732" y1="189" x2="776" y2="189" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<text x="754" y="172" class="step" fill="#0d9488" text-anchor="middle">②</text>
+<text x="754" y="208" class="ts" text-anchor="middle">Kafka 投递</text>
+
+<rect x="30" y="312" width="1060" height="34" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="334" class="ts" text-anchor="start">业务回滚时业务数据与 outbox 一起回滚；Kafka 投递为至少一次，消费端以版本条件 / 收件箱保证幂等。</text>
 </svg>

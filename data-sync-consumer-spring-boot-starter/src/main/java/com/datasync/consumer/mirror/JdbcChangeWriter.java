@@ -47,14 +47,21 @@ public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C>
     private final String upsertSql;
     private final String deleteSql;
     private final TransactionTemplate tx;
+    private final ConsumerEventLogWriter eventLog;
 
     public JdbcChangeWriter(JdbcTemplate jdbcTemplate, String table, String keyColumn,
                             Map<String, Function<P, Object>> columns) {
-        this(jdbcTemplate, table, keyColumn, columns, null);
+        this(jdbcTemplate, table, keyColumn, columns, null, null);
     }
 
     public JdbcChangeWriter(JdbcTemplate jdbcTemplate, String table, String keyColumn,
                             Map<String, Function<P, Object>> columns, TransactionTemplate tx) {
+        this(jdbcTemplate, table, keyColumn, columns, tx, null);
+    }
+
+    public JdbcChangeWriter(JdbcTemplate jdbcTemplate, String table, String keyColumn,
+                            Map<String, Function<P, Object>> columns, TransactionTemplate tx,
+                            ConsumerEventLogWriter eventLog) {
         if (!SqlTexts.isIdentifier(table)) {
             throw new IllegalArgumentException("镜像表名只允许字母、数字、下划线，可带库名：" + table);
         }
@@ -75,6 +82,7 @@ public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C>
         this.upsertSql = buildUpsertSql(table, this.columns.keySet());
         this.deleteSql = buildDeleteSql(table);
         this.tx = tx;
+        this.eventLog = eventLog;
     }
 
     @Override
@@ -100,6 +108,11 @@ public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C>
             }
         }
         Runnable write = () -> {
+            if (eventLog != null) {
+                // 事件留痕记录原始消息列表（含同批同聚合的中间版本），与镜像写入同一事务：
+                // 任一步失败整批回滚、位点不前进，由消费重试补齐；重投时 INSERT IGNORE 幂等。
+                eventLog.logBatch(changes);
+            }
             if (!upserts.isEmpty()) {
                 jdbcTemplate.batchUpdate(upsertSql, upserts);
             }

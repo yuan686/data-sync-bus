@@ -2,6 +2,14 @@
 
 可靠通知模块把「事件是否已被业务接受」与「外部渠道是否发送成功」拆成两张表：`bus_notification_inbox` 与 `bus_notification_intent`。理解它们各自解决什么问题，是正确使用通知 Starter 的关键。
 
+::: tip 核心要点
+- **两张表分工**：Inbox 记录「业务已接受过哪些事件」（防重），Intent 记录「外部动作推进到哪一步」（状态机）。
+- **防重在事务内**：唯一键 `(subscriber, domain, event_id)` 冲突即跳过；业务写入、Inbox、Intent 同一事务原子生效。
+- **发送与消费解耦**：`NotificationHandler` 只登记动作，独立线程按 Intent 状态机调度 `NotificationSender`，不阻塞消费分区。
+- **四类结果严格区分**：`DELIVERED` / `RETRYABLE` / `PERMANENT` / `UNKNOWN`；结果不明绝不自动重发，等人工对账。
+- **幂等键不变**：重试时 `intentId` 保持不变，适配器应把它映射为渠道幂等键。
+:::
+
 ## 1. 为什么只依赖 Kafka Offset 不够
 
 Kafka 的 `commitSync` 发生在业务数据库事务提交**之后**。如果数据库事务提交成功而 Offset 提交失败，同一事件会被再次消费。对于写镜像表，可以用 `aggregate_version` 条件写入抵御重复；但对发送通知、写业务流水这类动作，重复执行会产生真实的外部副作用。

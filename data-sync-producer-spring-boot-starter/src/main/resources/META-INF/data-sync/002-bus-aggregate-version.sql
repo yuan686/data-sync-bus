@@ -20,4 +20,4 @@ CREATE TABLE IF NOT EXISTS `bus_aggregate_version` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_domain_aggregate` (`domain`, `aggregate_id`) COMMENT '同聚合一行；ON DUPLICATE KEY UPDATE 依赖此唯一键',
   KEY `idx_cleanup` (`is_deleted`, `created_time`) COMMENT '索引：逻辑删后小批量清理'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='总线聚合版本计数器：同聚合有序与消费端乱序检测';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='总线聚合版本计数器：同聚合有序与消费端乱序检测';

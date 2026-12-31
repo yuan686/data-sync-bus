@@ -16,7 +16,7 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
 </dependency>
 ```
 
@@ -112,6 +112,10 @@ spring:
 data-sync:
   consumer:
     bootstrap-servers: 127.0.0.1:9092
+    # 事件留痕默认开启，无需配置；下例为关闭或改表名时的写法
+    # event-log:
+    #   enabled: true
+    #   table: bus_consumer_event_log
     domains:
       example-product:
         enabled: true
@@ -139,6 +143,14 @@ data-sync:
 - 设置为 `false`：自行执行镜像表脚本，此时 `MirrorDefinition.ddl` 可不配置。
 - 脚本解析要求：`CREATE TABLE` 中每列、每个索引各占一行，列名/索引名用反引号包裹，否则无法识别缺失项；列名为大小写不敏感匹配。
 - 字段类型发生不兼容变更时不会自动修改已有列，需要手工迁移（可先改脚本，再按需手工 `ALTER`）。
+
+## 3.1 事件留痕（bus_consumer_event_log）
+
+- 默认 `event-log.enabled=true`：每条投递的消息在消费端逐行留痕，完整记录快照 JSON（`payload_json`）、操作类型、来源、信封版本、`trace_id` 与 Kafka topic/分区/位点，**保证镜像覆盖掉的中间版本也有据可查，所有投递内容不丢失**。
+- 与镜像写入在**同一个数据库事务**内提交：任一步失败整批回滚、位点不前进，由消费重试补齐；Kafka 重投时按 `event_id` 主键 `INSERT IGNORE` 幂等，不产生重复行。
+- 表结构见 starter 内 `META-INF/data-sync-consumer/consumer-event-log.sql`，随开关自动建表；生产环境可交 DBA 预建，表名可用 `data-sync.consumer.event-log.table` 指定（可带库名）。
+- `writer=custom` 的自定义处理域同样先留痕再调用处理器；不需要留痕时显式设置 `event-log.enabled=false`。
+- 留痕表会持续增长，请按 `received_time` 建立归档策略（如保留 N 天后转储）。
 
 ## 4. 读写镜像表与追平判断
 

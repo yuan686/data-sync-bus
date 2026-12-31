@@ -2,71 +2,100 @@
 <defs>
   <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
   <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
   <marker id="ar-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
   <style>
     text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
     .t { font-size: 14px; fill: #0f172a; }
-    .ts { font-size: 12px; fill: #475569; }
+    .ts { font-size: 12px; fill: #64748b; }
     .tb { font-size: 15px; font-weight: 600; }
     .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   </style>
 </defs>
 <rect x="0" y="0" width="1120" height="580" fill="#ffffff"/>
+
 <rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
 <text x="40" y="44" class="tb" text-anchor="start">Notification Intent 外部发送流程（与 Kafka 消费线程解耦，按数据库租约协作）</text>
 
-<rect x="40" y="82" width="340" height="112" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
-<rect x="50" y="92" width="320" height="30" rx="6" fill="#2563eb"/>
-<text x="62" y="113" class="th" text-anchor="start">① 回收与收敛</text>
-<text x="62" y="142" class="t" text-anchor="start">recoverExpired：SENDING 且 lease_until 过期</text>
-<text x="62" y="166" class="t" text-anchor="start">expireExhausted：RETRY_WAIT 且 attempts ≥ max</text>
-<text x="62" y="186" class="ts" text-anchor="start">均不调用渠道；幂等渠道保留 UNKNOWN</text>
+<!-- ① 回收与收敛 -->
+<rect x="40" y="84" width="340" height="112" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,84 H370 Q380,84 380,94 V114 H40 V94 Q40,84 50,84 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(54,90)">
+  <path d="M4,14 V9 a6,6 0 0 1 12,0 v5"/>
+  <line x1="2" y1="14" x2="8" y2="14"/>
+  <line x1="12" y1="14" x2="18" y2="14"/>
+</g>
+<text x="86" y="105" class="th" text-anchor="start">① 回收与收敛</text>
+<text x="62" y="138" class="t" text-anchor="start">recoverExpired：SENDING 且 lease_until 过期</text>
+<text x="62" y="162" class="t" text-anchor="start">expireExhausted：RETRY_WAIT 且 attempts ≥ max</text>
+<text x="62" y="184" class="ts" text-anchor="start">均不调用渠道；幂等渠道保留 UNKNOWN</text>
 
-<line x1="380" y1="138" x2="430" y2="138" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<rect x="432" y="82" width="340" height="112" rx="10" fill="#fffbeb" stroke="#d97706"/>
-<rect x="442" y="92" width="320" height="30" rx="6" fill="#d97706"/>
-<text x="454" y="113" class="th" text-anchor="start">② 乐观领取（claim）</text>
-<text x="454" y="142" class="t" text-anchor="start">PENDING / RETRY_WAIT 且 next_attempt_time ≤ NOW(3)</text>
-<text x="454" y="166" class="t" text-anchor="start">同 orderingKey 前序非 SENT/CANCELLED/RESOLVED 则阻塞</text>
-<text x="454" y="186" class="ts" text-anchor="start">attempts+1 · claim_token · lease_until（默认 2 分钟）</text>
+<!-- ② 乐观领取 -->
+<rect x="420" y="84" width="340" height="112" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
+<path d="M430,84 H750 Q760,84 760,94 V114 H420 V94 Q420,84 430,84 Z" fill="#d97706"/>
+<g class="ic" transform="translate(434,90)">
+  <rect x="4" y="9" width="12" height="9" rx="1.5"/>
+  <path d="M6.5,9 V6.5 a3.5,3.5 0 0 1 7,0 V9"/>
+  <circle cx="10" cy="13.5" r="1" fill="#ffffff" stroke="none"/>
+</g>
+<text x="466" y="105" class="th" text-anchor="start">② 乐观领取（claim）</text>
+<text x="442" y="138" class="t" text-anchor="start">PENDING / RETRY_WAIT 且 next_attempt_time ≤ NOW(3)</text>
+<text x="442" y="162" class="t" text-anchor="start">同 orderingKey 前序未完成则阻塞</text>
+<text x="442" y="184" class="ts" text-anchor="start">attempts+1 · claim_token · lease_until（默认 2 分钟）</text>
 
-<line x1="772" y1="138" x2="822" y2="138" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="824" y="82" width="256" height="112" rx="10" fill="#f0fdfa" stroke="#0d9488"/>
-<rect x="834" y="92" width="236" height="30" rx="6" fill="#0d9488"/>
-<text x="846" y="113" class="th" text-anchor="start">③ 调用渠道</text>
-<text x="846" y="142" class="t" text-anchor="start">NotificationSender.send(task)</text>
-<text x="846" y="166" class="t" text-anchor="start">task.intentId() 作为幂等键</text>
-<text x="846" y="186" class="ts" text-anchor="start">重试时 intentId 不变</text>
+<!-- ③ 调用渠道 -->
+<rect x="800" y="84" width="280" height="112" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<path d="M810,84 H1070 Q1080,84 1080,94 V114 H800 V94 Q800,84 810,84 Z" fill="#0d9488"/>
+<g class="ic" transform="translate(814,90)">
+  <path d="M3,8 V16.5 H17 V8"/>
+  <path d="M1.5,8 H18.5 L16,3.5 H4 Z"/>
+  <line x1="10" y1="11.5" x2="10" y2="14.5"/>
+</g>
+<text x="846" y="105" class="th" text-anchor="start">③ 调用渠道</text>
+<text x="822" y="138" class="t" text-anchor="start">NotificationSender.send(task)</text>
+<text x="822" y="162" class="t" text-anchor="start">task.intentId() 作为幂等键</text>
+<text x="822" y="184" class="ts" text-anchor="start">重试时 intentId 不变</text>
 
-<line x1="952" y1="194" x2="952" y2="234" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="40" y="236" width="1040" height="60" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+<line x1="380" y1="140" x2="416" y2="140" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<line x1="760" y1="140" x2="796" y2="140" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+<line x1="940" y1="196" x2="940" y2="232" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+
+<!-- ④ 四类结果 -->
+<rect x="40" y="236" width="1040" height="60" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
 <text x="58" y="262" class="tb" text-anchor="start">④ DeliveryResult 四类结果（渠道适配器必须明确分类，异常与超时归 Unknown）</text>
 <text x="58" y="284" class="t" text-anchor="start">Delivered（渠道受理 ≠ 用户已收到/已读） ｜ RetryableFailure ｜ PermanentFailure ｜ Unknown</text>
 
-<line x1="210" y1="296" x2="210" y2="340" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
-<line x1="520" y1="296" x2="520" y2="340" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar)"/>
-<line x1="850" y1="296" x2="850" y2="340" stroke="#dc2626" stroke-width="1.8" marker-end="url(#ar-red)"/>
+<line x1="205" y1="296" x2="205" y2="338" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
+<text x="221" y="322" class="ts" text-anchor="start">Delivered</text>
+<line x1="520" y1="296" x2="520" y2="338" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+<text x="536" y="322" class="ts" text-anchor="start">Retryable / 幂等 Unknown</text>
+<line x1="835" y1="296" x2="835" y2="338" stroke="#dc2626" stroke-width="1.8" marker-end="url(#ar-red)"/>
+<text x="851" y="322" class="ts" text-anchor="start">Permanent / 非幂等 Unknown</text>
 
-<rect x="40" y="342" width="330" height="106" rx="10" fill="#f0fdf4" stroke="#16a34a"/>
+<!-- 结果卡片 -->
+<rect x="40" y="342" width="330" height="106" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
 <text x="56" y="368" class="tb" text-anchor="start">SENT</text>
 <text x="56" y="394" class="t" text-anchor="start">Delivered → 记录 receipt</text>
 <text x="56" y="418" class="ts" text-anchor="start">完成态回写带 status='SENDING'</text>
 <text x="56" y="438" class="ts" text-anchor="start">与 claim_token 围栏；更新行数须为 1</text>
 
-<rect x="395" y="342" width="330" height="106" rx="10" fill="#fffbeb" stroke="#d97706"/>
+<rect x="395" y="342" width="330" height="106" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
 <text x="411" y="368" class="tb" text-anchor="start">RETRY_WAIT</text>
 <text x="411" y="394" class="t" text-anchor="start">RetryableFailure（未超预算）</text>
 <text x="411" y="418" class="t" text-anchor="start">或幂等渠道 Unknown（未超预算）</text>
 <text x="411" y="438" class="ts" text-anchor="start">按指数退避计算 next_attempt_time</text>
 
-<rect x="750" y="342" width="330" height="106" rx="10" fill="#fef2f2" stroke="#dc2626"/>
+<rect x="750" y="342" width="330" height="106" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3"/>
 <text x="766" y="368" class="tb" text-anchor="start">FAILED / UNKNOWN</text>
 <text x="766" y="394" class="t" text-anchor="start">PermanentFailure / 重试耗尽 → FAILED</text>
 <text x="766" y="418" class="t" text-anchor="start">非幂等渠道 Unknown / 异常 → UNKNOWN</text>
 <text x="766" y="438" class="ts" text-anchor="start">UNKNOWN 不会自动降级为 FAILED</text>
 
-<rect x="40" y="472" width="1040" height="94" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<!-- 人工处置 -->
+<rect x="40" y="472" width="1040" height="94" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
 <text x="58" y="498" class="tb" text-anchor="start">人工处置与顺序释放（NotificationService）</text>
 <text x="58" y="524" class="t" text-anchor="start">resolve：FAILED / UNKNOWN → RESOLVED ｜ cancel：PENDING / RETRY_WAIT / FAILED → CANCELLED</text>
 <text x="58" y="550" class="ts" text-anchor="start">两者均不发消息、不反推是否已送达；要重新通知须新建动作。人工处置后同 orderingKey 后序才可领取。</text>

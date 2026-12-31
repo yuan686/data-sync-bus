@@ -96,6 +96,31 @@ class RelayStateServiceTest {
         verify(tx, times(2)).executeWithoutResult(any());
     }
 
+    /** MySQL 1213 在 Spring 6.x 被翻译为 CannotAcquireLockException，必须与 DeadlockLoser 一样触发重试。 */
+    @Test
+    void claimRetriesCannotAcquireLockThenSucceeds() {
+        TransactionTemplate tx = mock(TransactionTemplate.class);
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new CannotAcquireLockException("Deadlock found when trying to get lock");
+            }
+            Consumer<TransactionStatus> callback = invocation.getArgument(0);
+            callback.accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        RelayStateService retrying = new RelayStateService(store, deadLetterMapper, ids, tx);
+        OutboxEntry row = new OutboxEntry();
+        row.setId(12L);
+        when(store.selectClaimable("house", 3, 500)).thenReturn(List.of(row));
+        when(store.markInflight(any(), any(), anyLong())).thenReturn(1);
+
+        List<OutboxEntry> claimed = retrying.claim("house", 3, 500, 45000);
+
+        assertEquals(1, claimed.size());
+        verify(tx, times(2)).executeWithoutResult(any());
+    }
+
     @Test
     void claimRetriesWhenInflightUpdateLosesRaceAndFailsAfterMaxAttempts() {
         OutboxEntry row = new OutboxEntry();

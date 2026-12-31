@@ -9,6 +9,10 @@
   --vp-home-hero-image-filter: blur(56px);
   --dsb-surface: #f8fafc;
   --dsb-border: #e2e8f0;
+  --dsb-row-alt: rgba(148, 163, 184, 0.08);
+  --dsb-row-hover: rgba(37, 99, 235, 0.08);
+  --dsb-shadow-soft: 0 1px 6px rgba(15, 23, 42, 0.05);
+  --dsb-shadow-lift: 0 10px 30px rgba(15, 23, 42, 0.12);
   --dsb-viewer-overlay: rgba(15, 23, 42, 0.9);
   --dsb-viewer-bar: rgba(30, 41, 59, 0.96);
 }
@@ -20,8 +24,24 @@
   --vp-c-brand-soft: rgba(96, 165, 250, 0.16);
   --dsb-surface: #161b26;
   --dsb-border: #2c3545;
+  --dsb-row-alt: rgba(148, 163, 184, 0.1);
+  --dsb-row-hover: rgba(96, 165, 250, 0.14);
+  --dsb-shadow-soft: 0 1px 6px rgba(0, 0, 0, 0.3);
+  --dsb-shadow-lift: 0 10px 30px rgba(0, 0, 0, 0.5);
   --dsb-viewer-overlay: rgba(2, 6, 23, 0.94);
   --dsb-viewer-bar: rgba(15, 23, 42, 0.98);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: rgba(37, 99, 235, 0.22);
+}
+
+.dark ::selection {
+  background: rgba(96, 165, 250, 0.32);
 }
 
 /* 正文排版：降低中文阅读密度，明确标题层级 */
@@ -71,10 +91,31 @@
 .vp-doc div[class*='language-'] {
   border-radius: 10px;
   overflow-x: auto;
+  box-shadow: var(--dsb-shadow-soft);
+}
+
+/* 代码块滚动条 */
+.vp-doc div[class*='language-']::-webkit-scrollbar {
+  height: 8px;
+}
+
+.vp-doc div[class*='language-']::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.5);
+  border-radius: 8px;
+}
+
+.vp-doc div[class*='language-']::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.75);
 }
 
 .vp-doc blockquote {
   border-left-color: var(--vp-c-brand-2);
+}
+
+/* 提示块：圆角与轻投影 */
+.vp-doc .custom-block {
+  border-radius: 10px;
+  box-shadow: var(--dsb-shadow-soft);
 }
 
 /* 表格铺满正文宽度，长路径与表头换行，避免把右侧列顶出可视区 */
@@ -98,6 +139,8 @@
 
 .vp-doc th {
   hyphens: manual;
+  background: var(--dsb-surface);
+  font-weight: 600;
 }
 
 .vp-doc td code,
@@ -105,6 +148,19 @@
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* 表格行：斑马纹与悬停高亮 */
+.vp-doc tbody tr td {
+  transition: background-color 0.15s ease;
+}
+
+.vp-doc tbody tr:nth-child(2n) td {
+  background-color: var(--dsb-row-alt);
+}
+
+.vp-doc tbody tr:hover td {
+  background-color: var(--dsb-row-hover);
 }
 
 /* 原理图与正文图片：统一卡片样式，点击进入全局查看器 */
@@ -138,16 +194,41 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.32);
 }
 
-.vp-doc .custom-block {
-  border-radius: 10px;
-}
-
+/* 首页特性卡：悬停轻浮起 */
 .VPHero .name {
   font-weight: 800;
 }
 
 .VPFeature {
   border-radius: 12px;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.VPFeature:hover {
+  transform: translateY(-3px);
+  border-color: var(--vp-c-brand-1);
+  box-shadow: var(--dsb-shadow-lift);
+}
+
+/* Hero 图标缓慢浮动 */
+@keyframes dsb-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.VPHero .image-container img {
+  animation: dsb-float 7s ease-in-out infinite;
+}
+
+/* 导航与侧边栏链接过渡 */
+.VPNavBarMenuLink,
+.VPSidebarItem .text {
+  transition: color 0.18s ease;
 }
 
 /* 全局图片查看器 */
@@ -264,7 +345,16 @@
   border-top: 1px solid rgba(148, 163, 184, 0.25);
 }
 
+/* iPad 竖屏与小尺寸平板 */
 @media (max-width: 960px) {
+  .vp-doc {
+    font-size: 14.5px;
+  }
+
+  .vp-doc h1 {
+    font-size: 1.8rem;
+  }
+
   .VPNavBarTitle .title {
     font-weight: 700;
   }
@@ -274,6 +364,26 @@
   }
 }
 
+/* 小屏平板与大屏手机 */
+@media (max-width: 768px) {
+  .vp-doc h1 {
+    font-size: 1.6rem;
+  }
+
+  .vp-doc h2 {
+    margin-top: 32px;
+  }
+
+  .vp-doc h3 {
+    margin-top: 24px;
+  }
+
+  .vp-doc img {
+    margin: 18px auto;
+  }
+}
+
+/* 手机 */
 @media (max-width: 640px) {
   .vp-doc {
     font-size: 14px;
@@ -281,7 +391,21 @@
   }
 
   .vp-doc h2 {
-    margin-top: 34px;
+    margin-top: 30px;
+  }
+
+  .vp-doc table {
+    font-size: 13px;
+  }
+
+  .vp-doc th,
+  .vp-doc td {
+    padding: 7px 10px;
+  }
+
+  .vp-doc div[class*='language-'] {
+    font-size: 12.5px;
+    border-radius: 8px;
   }
 
   .vp-doc img {
@@ -311,8 +435,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .vp-doc img,
-  .dsb-viewer__actions button {
+  .vp-doc tbody tr td,
+  .VPFeature,
+  .dsb-viewer__actions button,
+  .VPNavBarMenuLink,
+  .VPSidebarItem .text {
     transition: none;
+  }
+
+  .VPHero .image-container img {
+    animation: none;
   }
 }

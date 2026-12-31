@@ -33,7 +33,7 @@ public final class LocalMysql {
         try (var connection = DriverManager.getConnection(admin, user, password);
              var statement = connection.createStatement()) {
             statement.execute("CREATE DATABASE IF NOT EXISTS `" + database
-                    + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+                    + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
         } catch (Exception e) {
             throw new IllegalStateException("连不上本机 MySQL 127.0.0.1:3306，无法准备测试库 " + database
                     + "。请设置环境变量 DSB_TEST_JDBC_USER / DSB_TEST_JDBC_PASSWORD。原因：" + e.getMessage(), e);

@@ -35,22 +35,26 @@ public class Change<P> {
     private final P payload;
     private final boolean deleted;
     private final boolean removed;
+    /** 来源 topic；直接构造（如单测）时为 {@code null}。 */
+    private final String topic;
+    /** 来源 Kafka 分区号；未知为 -1。 */
+    private final int partition;
+    /** 来源 Kafka 位点；未知为 -1。 */
+    private final long offset;
+    /** 生产端从 MDC 捕获的链路 ID；旧消息可能为 {@code null}。 */
+    private final String traceId;
+    /** 信封线协议版本；旧消息可能为 {@code null}。 */
+    private final Integer schemaVersion;
 
     protected Change(Change<P> other) {
-        this.eventId = other.eventId;
-        this.id = other.id;
-        this.tenantId = other.tenantId;
-        this.aggregateVersion = other.aggregateVersion;
-        this.op = other.op;
-        this.source = other.source;
-        this.occurredAt = other.occurredAt;
-        this.payload = other.payload;
-        this.deleted = other.deleted;
-        this.removed = other.removed;
+        this(other.eventId, other.id, other.tenantId, other.aggregateVersion, other.op, other.source,
+                other.occurredAt, other.payload, other.deleted, other.removed,
+                other.topic, other.partition, other.offset, other.traceId, other.schemaVersion);
     }
 
     private Change(String eventId, Long id, Long tenantId, long aggregateVersion, Operation op, ChangeSource source,
-                   OffsetDateTime occurredAt, P payload, boolean deleted, boolean removed) {
+                   OffsetDateTime occurredAt, P payload, boolean deleted, boolean removed,
+                   String topic, int partition, long offset, String traceId, Integer schemaVersion) {
         this.eventId = eventId;
         this.id = id;
         this.tenantId = tenantId;
@@ -61,6 +65,11 @@ public class Change<P> {
         this.payload = payload;
         this.deleted = deleted;
         this.removed = removed;
+        this.topic = topic;
+        this.partition = partition;
+        this.offset = offset;
+        this.traceId = traceId;
+        this.schemaVersion = schemaVersion;
     }
 
     /**
@@ -93,7 +102,8 @@ public class Change<P> {
                 && Integer.valueOf(BusConstants.DELETED).equals(deletedFlag.apply(payload)));
         return new Change<>(message.getEventId(), message.aggregateIdValue(), message.getTenantId(),
                 message.getAggregateVersion(), message.getOp(), message.getSource(),
-                message.getOccurredAt(), payload, deleted, removed);
+                message.getOccurredAt(), payload, deleted, removed,
+                null, -1, -1L, message.getTraceId(), message.getSchemaVersion());
     }
 
     /**
@@ -107,7 +117,20 @@ public class Change<P> {
         boolean deleted = removed || (loaded != null
                 && Integer.valueOf(BusConstants.DELETED).equals(deletedFlag.apply(loaded)));
         return new Change<>(eventId, id, tenantId, aggregateVersion, op, source, occurredAt, loaded,
-                deleted, removed);
+                deleted, removed, topic, partition, offset, traceId, schemaVersion);
+    }
+
+    /**
+     * 附上消息在 Kafka 中的位置。消费线程解析后调用，事件留痕与排查使用，其余字段不变。
+     *
+     * @param topic     来源 topic
+     * @param partition 来源分区号
+     * @param offset    来源位点
+     * @return 带位置信息的新实例
+     */
+    public Change<P> withPosition(String topic, int partition, long offset) {
+        return new Change<>(eventId, id, tenantId, aggregateVersion, op, source, occurredAt, payload,
+                deleted, removed, topic, partition, offset, traceId, schemaVersion);
     }
 
     /** @return 事件稳定身份，用于日志与排查，不作为写入去重键 */
@@ -158,5 +181,30 @@ public class Change<P> {
     /** @return 本条消息的操作类型是 {@link Operation#DELETE} */
     public boolean isRemoved() {
         return removed;
+    }
+
+    /** @return 来源 topic；直接构造时为 {@code null} */
+    public String getTopic() {
+        return topic;
+    }
+
+    /** @return 来源 Kafka 分区号；未知为 -1 */
+    public int getPartition() {
+        return partition;
+    }
+
+    /** @return 来源 Kafka 位点；未知为 -1 */
+    public long getOffset() {
+        return offset;
+    }
+
+    /** @return 生产端从 MDC 捕获的链路 ID；旧消息可能为 {@code null} */
+    public String getTraceId() {
+        return traceId;
+    }
+
+    /** @return 信封线协议版本；旧消息可能为 {@code null} */
+    public Integer getSchemaVersion() {
+        return schemaVersion;
     }
 }

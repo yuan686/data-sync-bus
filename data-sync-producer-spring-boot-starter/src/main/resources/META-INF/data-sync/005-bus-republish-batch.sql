@@ -36,4 +36,4 @@ CREATE TABLE IF NOT EXISTS `bus_republish_batch` (
   PRIMARY KEY (`id`),
   KEY `idx_status` (`domain`, `status`) COMMENT '索引：按域与状态挑选可执行批次',
   KEY `idx_cleanup` (`is_deleted`, `finished_time`) COMMENT '索引：完成批次保留窗口外小批量清理'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='总线回填批次：分块快照 watermark 游标与进度';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='总线回填批次：分块快照 watermark 游标与进度';

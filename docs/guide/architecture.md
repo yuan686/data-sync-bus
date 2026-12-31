@@ -2,6 +2,19 @@
 
 本页建立全局视角：系统由哪些角色组成、一条变更如何端到端流转、事务边界画在哪里、交付语义是什么。具体机制的「为什么这样设计」与完整异常路径拆分为五篇原理专题，见文末[深入原理](#深入原理)。
 
+## 核心原理一览
+
+整个总线由六个关键机制支撑，先记住每条「一句话核心」，再进入各专题看完整推理：
+
+| # | 机制 | 一句话核心 | 深入阅读 |
+|---|---|---|---|
+| 1 | 同事务 Outbox | 业务表、版本行、事件行**同库同事务原子提交**，回滚不留消息、提交不丢事件 | [Outbox 与版本](/guide/outbox) |
+| 2 | `aggregate_version` 版本流 | 同聚合版本单调递增；写入前按主键**升序加锁**防死锁，队头约束保证不乱序发送 | 同上 |
+| 3 | Relay 分片 + 租约 | `aggregateId` 定分片 → Redisson 锁互斥 → 行租约 + `claim_token` 防旧持有者回写 → 退避重试 / 死信 | [Relay 投递机制](/guide/relay) |
+| 4 | 消费端条件 UPSERT | `aggregate_version >= 本地版本` 才写入，重复与乱序被挡在写库之前 | [消费端幂等](/guide/consumer-internals) |
+| 5 | 事务 Inbox | `(subscriber, domain, event_id)` 唯一键在**业务代码执行前**挡住重复入站 | [Inbox 与 Intent](/guide/inbox) |
+| 6 | 通知 Intent 状态机 | 外部发送与 Kafka 消费解耦；结果分为可重试、永久失败与结果不明，不明的绝不自动重发 | 同上 |
+
 ## 1. 总体架构
 
 ![总体架构原理图](../public/diagrams/architecture-overview.svg)
@@ -85,7 +98,7 @@
 
 - **不是通知中心**：不内置短信、邮件、App Push、站内信 SDK，也不负责联系人解析、模板与频控。
 - **消息是业务聚合快照**：不是任意通知文本；删除事件的 payload 是 `{}`，镜像表执行逻辑删除。
-- **仅 MySQL 8**：SQL 使用 `ON DUPLICATE KEY UPDATE`、`VALUES(col)`、`NOW(3)`、`information_schema`；不适配 PostgreSQL 等。
+- **仅 MySQL（最低 5.7.8+）**：SQL 使用 `ON DUPLICATE KEY UPDATE`、`VALUES(col)`、`NOW(3)`、`information_schema`（均为 5.7 支持项）；不适配 PostgreSQL 等。
 - **只做逻辑清理**：`OutboxCleaner` 仅设 `is_deleted=1`，物理归档由运维负责。
 - **无 HTTP 管理接口**：死信重放、手动回填与通知人工处置均通过库 API 暴露，鉴权由接入服务负责。
 

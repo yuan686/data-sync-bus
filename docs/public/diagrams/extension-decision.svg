@@ -1,68 +1,117 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 560" width="1040" height="560" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 580" width="1120" height="580" role="img">
 <defs>
   <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
   <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
-  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
-  <style>text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
-   .t { font-size: 15px; fill: #0f172a; } .ts { font-size: 13px; fill: #475569; }
-   .tb { font-size: 16px; font-weight: 600; } .th { font-size: 16px; font-weight: 700; fill: #fff; }</style>
-</defs><rect x="0" y="0" width="1040" height="560" fill="#ffffff"/>
-<rect x="20" y="16" width="1000" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 14px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .chip { font-size: 15px; font-weight: 600; fill: #ffffff; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1120" height="580" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
 <text x="40" y="44" class="tb" text-anchor="start">扩展决策树：按需求选择最小侵入的扩展点</text>
-<rect x="380" y="82" width="280" height="44" rx="22.0" fill="#0f172a" stroke="#0f172a" stroke-width="1.2"/>
-<text x="520.0" y="109.0" class="tb" text-anchor="middle">要扩展什么？</text>
-<line x1="420" y1="126" x2="220" y2="166" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<line x1="520" y1="126" x2="520" y2="166" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<line x1="620" y1="126" x2="830" y2="166" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
-<rect x="40" y="168" width="300" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M50,168 H330 Q340,168 340,178 V202 H40 V178 Q40,168 50,168 Z" fill="#2563eb"/>
-<text x="54" y="191" class="th" text-anchor="start">新增业务数据同步 / 通知</text>
-<text x="54" y="222.0" class="t" text-anchor="start">整行同步：DomainKey + 载荷类 +</text>
-<text x="54" y="241.0" class="t" text-anchor="start">DataDomain + MirrorDefinition</text>
-<text x="54" y="260.1" class="t" text-anchor="start">业务事件：BusinessEventPublisher</text>
-<text x="54" y="279.1" class="t" text-anchor="start">外部通知：NotificationHandler + Sender</text>
-<rect x="370" y="168" width="300" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M380,168 H660 Q670,168 670,178 V202 H370 V178 Q370,168 380,168 Z" fill="#0d9488"/>
-<text x="384" y="191" class="th" text-anchor="start">替换 / 定制框架组件</text>
-<text x="384" y="222.0" class="t" text-anchor="start">发号器 / Redisson / Kafka Producer</text>
-<text x="384" y="241.0" class="t" text-anchor="start">→ 注册同类型 Bean 覆盖默认实现</text>
-<text x="384" y="260.1" class="t" text-anchor="start">写库 / 列映射 → MirrorDefinition</text>
-<text x="384" y="279.1" class="t" text-anchor="start">自定义处理 → ChangeHandler</text>
-<rect x="700" y="168" width="300" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M710,168 H990 Q1000,168 1000,178 V202 H700 V178 Q700,168 710,168 Z" fill="#d97706"/>
-<text x="714" y="191" class="th" text-anchor="start">跨进程 / 系统集成</text>
-<text x="714" y="222.0" class="t" text-anchor="start">订阅 Kafka topic bus.v1.{domain}</text>
-<text x="714" y="241.0" class="t" text-anchor="start">按 v2 信封协议自行解析</text>
-<text x="714" y="260.1" class="t" text-anchor="start">或使用生产端回填 / 死信服务</text>
-<text x="714" y="279.1" class="t" text-anchor="start">框架不暴露 HTTP 管理接口</text>
-<line x1="190" y1="278" x2="190" y2="320" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<line x1="520" y1="278" x2="520" y2="320" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<line x1="850" y1="278" x2="850" y2="320" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="40" y="322" width="300" height="206" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M50,322 H330 Q340,322 340,332 V356 H40 V332 Q40,322 50,322 Z" fill="#eff6ff"/>
-<text x="54" y="345" class="th" text-anchor="start">接入产物</text>
-<text x="54" y="376.0" class="t" text-anchor="start">生产端：DomainKey&lt;P&gt;、载荷类、</text>
-<text x="54" y="396.2" class="t" text-anchor="start">TenantDataDomain / DataDomain</text>
-<text x="54" y="416.3" class="t" text-anchor="start">消费端：MirrorDefinition&lt;P&gt; 或</text>
-<text x="54" y="436.5" class="t" text-anchor="start">ChangeHandler / NotificationHandler</text>
-<text x="54" y="456.6" class="t" text-anchor="start">配置：bus.domain(s) 与</text>
-<text x="54" y="476.8" class="t" text-anchor="start">data-sync.consumer.domains.&lt;d&gt;</text>
-<rect x="370" y="322" width="300" height="206" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M380,322 H660 Q670,322 670,332 V356 H370 V332 Q370,322 380,322 Z" fill="#f0fdfa"/>
-<text x="384" y="345" class="th" text-anchor="start">可替换 Bean</text>
-<text x="384" y="376.0" class="t" text-anchor="start">SnowflakeIdGenerator</text>
-<text x="384" y="396.2" class="t" text-anchor="start">RedissonClient / 事务模板</text>
-<text x="384" y="416.3" class="t" text-anchor="start">Producer&lt;String,String&gt;</text>
-<text x="384" y="436.5" class="t" text-anchor="start">DeadLetter / RepublishService</text>
-<text x="384" y="456.6" class="t" text-anchor="start">ConsumeLogCallback / 健康检查</text>
-<text x="384" y="476.8" class="t" text-anchor="start">NotificationSender</text>
-<rect x="700" y="322" width="300" height="206" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.3"/>
-<path d="M710,322 H990 Q1000,322 1000,332 V356 H700 V332 Q700,322 710,322 Z" fill="#fffbeb"/>
-<text x="714" y="345" class="th" text-anchor="start">不可扩展边界</text>
-<text x="714" y="376.0" class="t" text-anchor="start">线协议 v2 与状态机由框架管理</text>
-<text x="714" y="396.2" class="t" text-anchor="start">不要直接改 bus_outbox / 意图表状态</text>
-<text x="714" y="416.3" class="t" text-anchor="start">不内置渠道 SDK、模板、频控</text>
-<text x="714" y="436.5" class="t" text-anchor="start">不重排跨 Kafka 分区的上游事件</text>
-<text x="714" y="456.6" class="t" text-anchor="start">不保证 exactly-once 外部投递</text>
+
+<!-- 决策起点 -->
+<rect x="420" y="82" width="280" height="44" rx="22" fill="#334155"/>
+<text x="560" y="109" class="chip" text-anchor="middle">要扩展什么？</text>
+
+<!-- 正交扇出 -->
+<path d="M560,126 V150 H190 V172" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<path d="M560,126 V172" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<path d="M560,126 V150 H930 V172" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+
+<!-- 分支一 -->
+<rect x="40" y="176" width="300" height="110" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,176 H330 Q340,176 340,186 V206 H40 V186 Q40,176 50,176 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(54,180)">
+  <rect x="3" y="2.5" width="14" height="15" rx="1.5"/>
+  <line x1="6.5" y1="7" x2="13.5" y2="7"/>
+  <line x1="6.5" y1="10.5" x2="13.5" y2="10.5"/>
+</g>
+<text x="84" y="197" class="th" text-anchor="start">新增业务数据同步 / 通知</text>
+<text x="54" y="228" class="t" text-anchor="start">整行同步：DomainKey + 载荷类 +</text>
+<text x="54" y="246" class="t" text-anchor="start">DataDomain + MirrorDefinition</text>
+<text x="54" y="264" class="t" text-anchor="start">业务事件：BusinessEventPublisher</text>
+<text x="54" y="282" class="ts" text-anchor="start">外部通知：NotificationHandler + Sender</text>
+
+<!-- 分支二 -->
+<rect x="410" y="176" width="300" height="110" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M420,176 H700 Q710,176 710,186 V206 H410 V186 Q410,176 420,176 Z" fill="#0d9488"/>
+<g class="ic" transform="translate(424,180)">
+  <circle cx="10" cy="10" r="3"/>
+  <path d="M10,3 V6 M10,14 V17 M3,10 H6 M14,10 H17"/>
+  <path d="M4.8,4.8 L7,7 M13,13 L15.2,15.2 M15.2,4.8 L13,7 M7,13 L4.8,15.2"/>
+</g>
+<text x="454" y="197" class="th" text-anchor="start">替换 / 定制框架组件</text>
+<text x="424" y="228" class="t" text-anchor="start">发号器 / Redisson / Kafka Producer</text>
+<text x="424" y="246" class="t" text-anchor="start">→ 注册同类型 Bean 覆盖默认实现</text>
+<text x="424" y="264" class="t" text-anchor="start">写库 / 列映射 → MirrorDefinition</text>
+<text x="424" y="282" class="ts" text-anchor="start">自定义处理 → ChangeHandler</text>
+
+<!-- 分支三 -->
+<rect x="780" y="176" width="300" height="110" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M790,176 H1070 Q1080,176 1080,186 V206 H780 V186 Q780,176 790,176 Z" fill="#d97706"/>
+<g class="ic" transform="translate(794,180)">
+  <circle cx="4" cy="10" r="2.5"/>
+  <circle cx="10" cy="4" r="2.5"/>
+  <circle cx="16" cy="10" r="2.5"/>
+  <circle cx="10" cy="16" r="2.5"/>
+  <line x1="6" y1="8.5" x2="8" y2="6"/>
+  <line x1="12" y1="6" x2="14" y2="8.5"/>
+  <line x1="6" y1="11.5" x2="8" y2="14"/>
+  <line x1="12" y1="14" x2="14" y2="11.5"/>
+</g>
+<text x="824" y="197" class="th" text-anchor="start">跨进程 / 系统集成</text>
+<text x="794" y="228" class="t" text-anchor="start">订阅 Kafka topic bus.v1.{domain}</text>
+<text x="794" y="246" class="t" text-anchor="start">按 v2 信封协议自行解析</text>
+<text x="794" y="264" class="t" text-anchor="start">或使用生产端回填 / 死信服务</text>
+<text x="794" y="282" class="ts" text-anchor="start">框架不暴露 HTTP 管理接口</text>
+
+<!-- 汇入产物 -->
+<line x1="190" y1="286" x2="190" y2="322" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<line x1="560" y1="286" x2="560" y2="322" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<line x1="930" y1="286" x2="930" y2="322" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+
+<!-- 接入产物 -->
+<rect x="40" y="326" width="300" height="206" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,326 H330 Q340,326 340,336 V356 H40 V336 Q40,326 50,326 Z" fill="#1d4ed8"/>
+<text x="64" y="347" class="th" text-anchor="start">接入产物</text>
+<text x="54" y="380" class="t" text-anchor="start">生产端：DomainKey&lt;P&gt;、载荷类、</text>
+<text x="54" y="400" class="t" text-anchor="start">TenantDataDomain / DataDomain</text>
+<text x="54" y="420" class="t" text-anchor="start">消费端：MirrorDefinition&lt;P&gt; 或</text>
+<text x="54" y="440" class="t" text-anchor="start">ChangeHandler / NotificationHandler</text>
+<text x="54" y="460" class="t" text-anchor="start">配置：bus.domain(s) 与</text>
+<text x="54" y="480" class="t" text-anchor="start">data-sync.consumer.domains.&lt;d&gt;</text>
+
+<!-- 可替换 Bean -->
+<rect x="410" y="326" width="300" height="206" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M420,326 H700 Q710,326 710,336 V356 H410 V336 Q410,326 420,326 Z" fill="#0f766e"/>
+<text x="434" y="347" class="th" text-anchor="start">可替换 Bean</text>
+<text x="424" y="380" class="t" text-anchor="start">SnowflakeIdGenerator</text>
+<text x="424" y="400" class="t" text-anchor="start">RedissonClient / 事务模板</text>
+<text x="424" y="420" class="t" text-anchor="start">Producer&lt;String,String&gt;</text>
+<text x="424" y="440" class="t" text-anchor="start">DeadLetter / RepublishService</text>
+<text x="424" y="460" class="t" text-anchor="start">ConsumeLogCallback / 健康检查</text>
+<text x="424" y="480" class="t" text-anchor="start">NotificationSender</text>
+
+<!-- 不可扩展边界 -->
+<rect x="780" y="326" width="300" height="206" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M790,326 H1070 Q1080,326 1080,336 V356 H780 V336 Q780,326 790,326 Z" fill="#b45309"/>
+<text x="814" y="347" class="th" text-anchor="start">不可扩展边界</text>
+<text x="794" y="380" class="t" text-anchor="start">线协议 v2 与状态机由框架管理</text>
+<text x="794" y="400" class="t" text-anchor="start">不要直接改 bus_outbox / 意图表状态</text>
+<text x="794" y="420" class="t" text-anchor="start">不内置渠道 SDK、模板、频控</text>
+<text x="794" y="440" class="t" text-anchor="start">不重排跨 Kafka 分区的上游事件</text>
+<text x="794" y="460" class="t" text-anchor="start">不保证 exactly-once 外部投递</text>
+
+<rect x="30" y="548" width="1060" height="26" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="566" class="ts" text-anchor="start">具体步骤与扩展点清单见「扩展开发指南」对应小节；替换组件前先确认 @ConditionalOnMissingBean 约定。</text>
 </svg>

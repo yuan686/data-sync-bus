@@ -10,6 +10,7 @@ import com.datasync.consumer.change.ChangeHandler;
 import com.datasync.consumer.change.ChangeWriter;
 import com.datasync.consumer.change.ConsumeLogCallback;
 import com.datasync.consumer.change.DefaultConsumeLogCallback;
+import com.datasync.consumer.mirror.ConsumerEventLogWriter;
 import com.datasync.consumer.mirror.JdbcChangeWriter;
 import com.datasync.consumer.mirror.MirrorDefinition;
 import com.datasync.consumer.mirror.SnapshotFiller;
@@ -91,7 +92,7 @@ class DataSyncConsumersFactory {
                 if (handler == null) {
                     throw new IllegalStateException("数据域 " + name + " 配置了 writer=custom，必须注册 ChangeHandler");
                 }
-                consumers.put(name, custom(handler, mirrors.get(name), resolved, loader));
+                consumers.put(name, custom(handler, mirrors.get(name), resolved, loader, config));
                 return;
             }
             if (!mirrors.containsKey(name)) {
@@ -167,9 +168,10 @@ class DataSyncConsumersFactory {
             }
             MirrorSchemaInitializer.update(jdbc, table, definition.table(), definition.ddl());
         }
+        ConsumerEventLogWriter eventLog = eventLogWriter(config, jdbc, definition.domain().name());
         TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
         ChangeWriter<Change<P>> writer = new JdbcChangeWriter<>(jdbc, table, definition.keyColumn(),
-                definition.columns(), tx);
+                definition.columns(), tx, eventLog);
         ChangeHandler<P> typed = typedHandler(definition.domain(), handler);
         if (typed != null) {
             ChangeWriter<Change<P>> jdbcWriter = writer;
@@ -184,7 +186,8 @@ class DataSyncConsumersFactory {
 
     @SuppressWarnings("unchecked")
     private <P> SyncConsumer custom(ChangeHandler<?> handler, MirrorDefinition<?> definition,
-                                    ConsumerProperties resolved, SnapshotLoader<?> loader) {
+                                    ConsumerProperties resolved, SnapshotLoader<?> loader,
+                                    DataSyncConsumerProperties.Domain config) {
         DomainKey<P> domain;
         Function<P, Integer> deletedFlag;
         ChangeHandler<P> typed = (ChangeHandler<P>) handler;
@@ -200,7 +203,30 @@ class DataSyncConsumersFactory {
             deletedFlag = typed::deleted;
         }
         ChangeWriter<Change<P>> writer = typed::handle;
+        ConsumerEventLogWriter eventLog = eventLogWriter(config, jdbcTemplate(config), domain.name());
+        if (eventLog != null) {
+            ConsumerEventLogWriter log = eventLog;
+            ChangeHandler<P> inner = typed;
+            // 自定义处理路径同样先留痕再处理：留痕失败不前进位点；重投时 INSERT IGNORE 幂等。
+            writer = changes -> {
+                log.logBatch(changes);
+                inner.handle(changes);
+            };
+        }
         return consumer(domain, deletedFlag, writer, resolved, (SnapshotLoader<P>) loader);
+    }
+
+    /** 事件留痕开启且可用时创建写入器并自动建表；表名可配 {@code data-sync.consumer.event-log.table}。 */
+    private ConsumerEventLogWriter eventLogWriter(DataSyncConsumerProperties.Domain config, JdbcTemplate jdbc,
+                                                  String domain) {
+        DataSyncConsumerProperties.EventLog conf = properties.getEventLog();
+        if (conf == null || !conf.isEnabled() || jdbc == null) {
+            return null;
+        }
+        String table = StringUtils.hasText(conf.getTable()) ? conf.getTable() : ConsumerEventLogWriter.DEFAULT_TABLE;
+        MirrorSchemaInitializer.update(jdbc, table, ConsumerEventLogWriter.DEFAULT_TABLE,
+                ConsumerEventLogWriter.DDL_CLASSPATH);
+        return new ConsumerEventLogWriter(jdbc, table, domain);
     }
 
     @SuppressWarnings("unchecked")

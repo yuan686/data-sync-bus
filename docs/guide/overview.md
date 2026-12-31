@@ -1,10 +1,25 @@
 # 项目总览
 
-`data-sync-bus` 是一组面向 Spring Boot 3 的业务变更总线 Starter：业务在同一个数据库事务里写业务表并登记变更，starter 把变更可靠投递到 Kafka；下游服务订阅后，既可以**同步数据**（写镜像表），也可以**发送消息通知**。两条路径共用同一条可靠链路，区别只在消费端如何处理消息。
+## 这是什么
 
-## 为什么需要它
+`data-sync-bus` 是一组面向 Spring Boot 3 的**业务变更总线 Starter**：业务代码在同一个数据库事务里更新业务表并登记变更，事务提交后由后台 Relay 可靠投递到 Kafka；下游服务订阅后，既可以**同步数据**（幂等维护镜像表），也可以**发送消息通知**（事务收件箱 + 通知意图）。两条路径共用同一条可靠链路，区别只在消费端如何处理消息。
 
-在没有这层封装时，业务服务通常要自己处理下面这些问题：
+一句话概括：**把「写自己的库」与「让下游知道」拆成「原子登记 + 异步可靠投递」两步，并把中间所有失败路径处理完。**
+
+![一条业务事务驱动的完整链路](../public/diagrams/home-flow.svg)
+
+图中箭头表示数据与控制流向：业务事务同时写入业务表与 `bus_outbox`，提交后唤醒 Relay；Relay 按分片领取事件并投递 Kafka；下游消费者各自按版本号或收件箱实现幂等处理。**点击原理图可放大、缩放与拖动查看。**
+
+## 为什么做这个
+
+业务系统经常要同时完成两件事：更新自己的数据库、让下游知道这次变更。直接在业务事务里发 Kafka 或调用下游，会遇到两类**无法靠重试消除**的双写问题：
+
+| 失败场景 | 后果 |
+|---|---|
+| 业务事务回滚，但消息已经发出 | 下游收到从未生效的「幽灵事件」；已产生的外部通知副作用无法撤回 |
+| 业务事务提交成功，但消息发送失败 | 下游永久缺失这次变更，重试也找不到依据 |
+
+在没有这层封装时，业务服务要自己解决多实例乱序、重复投递、失败阻塞、补数协同等一连串问题。本项目的处理方式：
 
 | 常见问题 | 本项目的处理方式 |
 |---|---|
@@ -15,6 +30,67 @@
 | 补数据与实时变更互相覆盖 | 共用同一套版本流；跨实例最终正确性由 `bus_aggregate_version` 行锁与消费端版本条件写入兜底，`RealtimeOverrideTracker` 仅用于本进程减载 |
 | 失败消息阻塞整个分区且无人知晓 | 有界重试后转死信表并告警；消费端耗尽后暂停分区并保留位点，可人工恢复 |
 | 通知发送需要本地防重与渠道重试 | 可选可靠通知模块提供事务收件箱、通知意图状态机、租约与人工处置入口 |
+
+## 用了什么技术
+
+| 层 | 技术 | 在项目中的角色 |
+|---|---|---|
+| 运行时 | Java 21（LTS） | 所有模块的编译与运行目标 |
+| 应用框架 | Spring Boot 3.5.x | Starter 自动装配（`AutoConfiguration.imports`）、事务同步、健康检查 |
+| 数据访问 | MyBatis + MyBatis-Plus（生产端）；纯 JDBC（消费端） | Outbox / Relay / 死信 / 回填的 SQL 映射；镜像写入 `JdbcChangeWriter` 不依赖 MyBatis |
+| 消息中间件 | Apache Kafka（仅依赖 `kafka-clients`） | 变更事件总线；`key = aggregateId` 保证同聚合分区内有序 |
+| 协调服务 | Redis + Redisson | Relay 分片锁互斥、`RTopic` 广播唤醒；仅生产端开启 Relay 时需要 |
+| 数据库 | MySQL 5.7.8+（8.x 已回归验证） | 业务表与 `bus_outbox`、`bus_aggregate_version` 等 4 张总线表同库同事务 |
+| 可观测 | Micrometer + Actuator HealthIndicator | `data-sync.*` 指标、健康检查、结构化告警日志 |
+| 构建 | Maven 3.9+ / Lombok | 多模块聚合构建，制品发布到 Maven Central |
+| 文档 | VitePress + SVG 原理图 | 本文档站点 |
+
+## 为什么按这个选型
+
+![技术选型决策链：从双写问题到交付形态](../public/diagrams/tech-selection.svg)
+
+### 为什么是「Transactional Outbox + Relay」
+
+| 方案 | 能否消除双写不一致 | 主要代价 |
+|---|---|---|
+| 业务事务内直接发 Kafka | 不能 | 回滚时撤不回消息；提交后发送失败即丢 |
+| 事务提交后内存异步发送 | 不能 | 进程崩溃即丢，没有可恢复的状态 |
+| CDC / Binlog 订阅（Debezium 等） | 能捕获行变更 | 额外基础设施与 binlog 权限；表达不了「业务事件」与自定义 `aggregate_version`，回填协同复杂 |
+| **事务内 Outbox + 事务外 Relay（本项目）** | 能：事件随业务事务原子提交 | 多一张表与至少一次投递，消费端必须幂等 |
+
+Outbox 把「发送是否成功」这个不确定性收敛到一个可恢复的数据库状态（`bus_outbox` 的 `status` / `attempts` / `claim_token`），发送失败、进程崩溃、多实例竞争都有明确的重试与恢复路径。
+
+### 为什么选 Kafka
+
+`aggregateId` 作分区 key 天然保证同聚合顺序；消费组模型让多个下游服务**各自独立订阅**同一 topic（互不抢数据、互不影响位点）；生态成熟。本项目只依赖 `kafka-clients`，不绑定任何 broker 定制功能。
+
+### 为什么用 Redis + Redisson（且只给生产端）
+
+Relay 多实例协作需要两件事：**互斥**（同一分片同一时刻只有一个实例处理）与**唤醒**（提交后立即投递而不是干等轮询）。Redisson 的 `RLock` 与 `RTopic` 开箱即用，避免自研协调代码；同时把它限定为**仅生产端 `bus.enabled=true` 时必需**——只写 Outbox 的进程和消费端完全不碰 Redis。
+
+### 为什么只支持 MySQL
+
+总线的 SQL 大量使用 `ON DUPLICATE KEY UPDATE`（版本条件 UPSERT）、`NOW(3)`、`JSON` 列与 `information_schema`（均为 MySQL 5.7 支持项）。与其做一个收益有限的跨库抽象层，不如把方言依赖明确写进边界（见下文「设计边界」），接入前就知道适不适配。
+
+### 为什么做成 Spring Boot Starter
+
+总线不是独立服务，而是**嵌进业务进程的能力**：事件登记必须与业务表同库同事务，拆成独立部署反而制造新的一致性问题。Starter 形态让接入方「加依赖 + 写少量声明」即可，自动装配负责建表、线程、Kafka 客户端与监控；生产端与消费端互不依赖，可按角色单独引入。
+
+### 为什么幂等放在消费端
+
+数据库与 Kafka 无法原子提交，「至少一次投递」不可避免。与其追求端到端 exactly-once（需要事务性生产者、事务性消费者与幂等 broker，且仍覆盖不了外部渠道副作用），不如把重复收敛到消费端单点：镜像场景用 `aggregate_version` 条件 UPSERT，通知场景用事务 Inbox 唯一键去重——重复数据被挡在业务副作用之前。
+
+## 最终达到什么目的
+
+| 目标 | 落点 |
+|---|---|
+| 原子性 | 业务表、`bus_aggregate_version`、`bus_outbox` 同库同事务提交：回滚不留消息、提交不丢事件 |
+| 可靠投递 | Relay 至少一次投递：指数退避重试、不可重试与超限进死信、保留原 `event_id` 支持人工重放 |
+| 顺序正确 | 同聚合版本严格递增、队头约束发送；`aggregateId` 作 Kafka key 保证分区内有序 |
+| 幂等消费 | 版本条件 UPSERT / Inbox 唯一键：重复与乱序不产生错误副作用，等效 effectively-once |
+| 低成本接入 | 声明 `DomainKey` / `MirrorDefinition` / `NotificationHandler` 即可；自动建表补列、自动装配 |
+| 可运维 | Micrometer 指标、健康检查、告警日志、手动回填、死信重放、分区暂停与恢复 |
+| 可扩展 | 渠道适配器 Spring Bean + SPI 双注册、拦截器责任链、自定义写库与发号器（见[扩展开发](/guide/extension)） |
 
 ## 核心概念
 
@@ -88,10 +164,10 @@ data-sync-bus/
 
 | 制品 | 用途 | 版本 |
 |---|---|---|
-| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | 1.0.7 |
-| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | 1.0.7 |
-| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | 1.0.7 |
-| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | 1.0.7 |
+| `io.github.yuan686:data-sync-common` | 线协议与共享 DTO | 1.0.8 |
+| `io.github.yuan686:data-sync-producer-spring-boot-starter` | 生产端 | 1.0.8 |
+| `io.github.yuan686:data-sync-consumer-spring-boot-starter` | 消费端 | 1.0.8 |
+| `io.github.yuan686:data-sync-notification-spring-boot-starter` | 可选可靠通知 | 1.0.8 |
 
 两个核心 starter 都不包含数据库驱动与连接池，由接入工程自行提供（如 `mysql-connector-j`、`HikariCP` / `spring-boot-starter-jdbc`）。
 
@@ -102,7 +178,7 @@ data-sync-bus/
 | JDK | 21 |
 | Spring Boot | 3.5.x（父 POM `spring-boot-starter-parent:3.5.16`） |
 | Maven | 3.9+ |
-| 数据库 | MySQL 8（JSON 列、`ON DUPLICATE KEY UPDATE`、`NOW(3)`） |
+| 数据库 | MySQL 5.7.8+（JSON 列、`ON DUPLICATE KEY UPDATE`、`NOW(3)`；8.x 已回归验证） |
 | Kafka | 生产端使用 `kafka-clients` Producer；消费端使用 `kafka-clients` Consumer。只要 broker 与安全协议兼容即可 |
 | Redis | 仅生产端在 `bus.enabled=true`（relay / 回填 / 清理 / 监控）时需要 Redisson；只写 outbox 模式可不连 Redis |
 | 其它 | 消费端写镜像表只需要 JDBC 与数据源，不需要 Redis 与 MyBatis-Plus；可靠通知只需要 Kafka 与一个业务 `DataSource` |

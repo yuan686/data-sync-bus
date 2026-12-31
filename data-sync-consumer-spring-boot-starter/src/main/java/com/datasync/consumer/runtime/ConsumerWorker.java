@@ -338,7 +338,8 @@ public class ConsumerWorker implements SmartLifecycle {
         List<Received> parsed = new ArrayList<>();
         for (ConsumerRecord<String, String> record : records) {
             try {
-                parsed.add(new Received(record, parser.apply(record.value())));
+                parsed.add(new Received(record, parser.apply(record.value())
+                        .withPosition(record.topic(), record.partition(), record.offset())));
             } catch (RuntimeException e) {
                 throw new IllegalArgumentException("消息内容无法解析，partition="
                         + record.partition() + " offset=" + record.offset() + " key=" + record.key(), e);

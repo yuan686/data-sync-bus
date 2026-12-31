@@ -3,7 +3,8 @@
 -- bus_outbox：事务内登记事件 + 轮询 relay 领取/重试/死信状态
 -- PAYLOAD 事务内写入完整快照；ID 模式事务内写 {}，relay 投递前补全后再发 Kafka
 -- 依赖：002-bus-aggregate-version.sql 的写入流程（先执行 002 再启用本表的写入）
--- 方言：MySQL 8（utf8mb4_0900_ai_ci）
+-- 字符集与排序规则：utf8mb4 / utf8mb4_general_ci（MySQL 5.7.8+ 与 8.x 通用；5.7 无 utf8mb4_0900_ai_ci）
+-- 行格式显式 ROW_FORMAT=DYNAMIC；5.7 下超过 767 字节的索引（如通知表唯一键）依赖 5.7.7+ 默认 innodb_large_prefix=ON，关闭该参数的旧实例需先开启再执行脚本
 -- 回滚（需运维授权且确认无在途消息）：DROP TABLE `bus_outbox`;
 -- ============================================================================
 
@@ -46,4 +47,4 @@ CREATE TABLE IF NOT EXISTS `bus_outbox` (
   KEY `idx_lease` (`status`, `lease_until`) COMMENT '索引：扫描过期 INFLIGHT 租约',
   KEY `idx_lag` (`status`, `created_time`) COMMENT '索引：outbox lag 指标（最老未投递事件年龄）',
   KEY `idx_cleanup` (`is_deleted`, `created_time`) COMMENT '索引：保留窗口外小批量清理'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='总线 outbox：事务内登记事件 + 轮询 relay 队列';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='总线 outbox：事务内登记事件 + 轮询 relay 队列';

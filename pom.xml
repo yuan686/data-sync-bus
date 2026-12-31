@@ -14,10 +14,10 @@
 
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-bus</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
     <packaging>pom</packaging>
     <name>data-sync-bus</name>
-    <url>https://github.com/yuan686/data-sync-bus</url>
+    <url>https://yuan686.github.io/data-sync-bus/</url>
     <licenses>
         <license>
             <name>Apache License, Version 2.0</name>

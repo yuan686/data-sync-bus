@@ -27,6 +27,8 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
     private static final int MIN_IDLE_POLL_MS = 10;
     private static final long STOP_WAIT_MS = 5_000L;
     private static final long FORCE_STOP_WAIT_MS = 1_000L;
+    /** 多线程共用本执行器时，租约回收按时间闸门收敛到单线程执行，避免高频并发 UPDATE 互相死锁。 */
+    private static final long RECOVER_GATE_MS = 500L;
 
     private final DataSyncNotificationProperties.Dispatch config;
     private final NotificationIntentStore store;
@@ -35,6 +37,7 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
     private final List<Thread> workers = new ArrayList<>();
     private final AtomicLong generation = new AtomicLong();
     private final AtomicBoolean exhaustedSwept = new AtomicBoolean();
+    private final AtomicLong lastRecoverAt = new AtomicLong();
     private volatile boolean running;
 
     public NotificationIntentDispatcher(DataSyncNotificationProperties.Dispatch config, NotificationIntentStore store,
@@ -75,7 +78,12 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
                 throw e;
             }
         }
-        store.recoverExpired(idempotentChannels, config.getMaxAttempts());
+        long now = System.currentTimeMillis();
+        long last = lastRecoverAt.get();
+        // 首次必跑；之后每 500ms 至多一个线程执行租约回收
+        if ((last == 0 || now - last >= RECOVER_GATE_MS) && lastRecoverAt.compareAndSet(last, now)) {
+            store.recoverExpired(idempotentChannels, config.getMaxAttempts());
+        }
         List<NotificationIntentStore.Claim> claims = store.claimBatch(config.getMaxAttempts(),
                 config.getLease(), config.getBatchSize());
         for (NotificationIntentStore.Claim claim : claims) {

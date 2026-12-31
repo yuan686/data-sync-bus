@@ -8,6 +8,7 @@ import com.datasync.starter.outbox.WakeupSignal;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
 import org.springframework.context.SmartLifecycle;
 
 import java.util.ArrayList;
@@ -180,6 +181,17 @@ public class RelayWorker implements SmartLifecycle {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
+            } catch (RedisException e) {
+                // Redis 宕机或网络抖动：本轮拿不到分片锁，线程保持存活，等下个扫描间隔重试。
+                // 分片锁只负责多实例归属协调，正确性由 DB 行租约 fencing 兜底，恢复后继续投递。
+                log.warn("总线告警 {} 分片 {} 分片锁暂时不可用（Redis 故障），等待下轮重试", domain, shard, e);
+                try {
+                    idleWait();
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                continue;
             }
             try {
                 boolean more;

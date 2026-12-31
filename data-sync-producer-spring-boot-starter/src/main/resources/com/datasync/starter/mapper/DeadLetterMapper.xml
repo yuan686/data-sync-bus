@@ -59,9 +59,12 @@
             created_time = CURRENT_TIMESTAMP(3)
     </insert>
 
+    <!-- 列名显式别名到驼峰属性：映射不依赖会话工厂的 mapUnderscoreToCamelCase 配置。 -->
     <select id="listPending" resultType="com.datasync.starter.entity.DeadLetter">
-        SELECT id, event_id, domain, tenant_id, aggregate_id, aggregate_version, op, source,
-               payload_json, schema_version, trace_id, shard, attempts, fail_reason, replay_status
+        SELECT id, event_id AS eventId, domain, tenant_id AS tenantId, aggregate_id AS aggregateId,
+               aggregate_version AS aggregateVersion, op, source,
+               payload_json AS payloadJson, schema_version AS schemaVersion, trace_id AS traceId,
+               shard, attempts, fail_reason AS failReason, replay_status AS replayStatus
         FROM bus_dead_letter
         WHERE domain = #{domain} AND replay_status = 0 AND is_deleted = 0
         ORDER BY created_time

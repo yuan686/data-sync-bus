@@ -33,4 +33,4 @@ CREATE TABLE IF NOT EXISTS `bus_dead_letter` (
   UNIQUE KEY `uk_domain_event` (`domain`, `event_id`) COMMENT '同一事件只允许一条死信；重放不产生新事件身份',
   KEY `idx_replay_status` (`replay_status`, `created_time`) COMMENT '索引：按状态与时间列出待重放死信',
   KEY `idx_cleanup` (`is_deleted`, `created_time`) COMMENT '索引：死信保留窗口外小批量清理'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='总线死信表：不可重试/超限事件，保留原 event_id 与当时的 payload';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='总线死信表：不可重试/超限事件，保留原 event_id 与当时的 payload';

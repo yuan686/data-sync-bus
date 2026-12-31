@@ -59,3 +59,7 @@ docs/node_modules/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/.vitepress/.temp/
+
+# 本地临时报告与外部克隆仓库，不入版本库
+/test-report-1.0.7.md
+data-sync-bus-skills/

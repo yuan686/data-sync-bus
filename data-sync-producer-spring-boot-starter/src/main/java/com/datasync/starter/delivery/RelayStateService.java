@@ -10,7 +10,7 @@ import com.datasync.starter.outbox.RetryMark;
 import com.datasync.starter.support.SnowflakeIdGenerator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
@@ -73,7 +73,9 @@ public class RelayStateService {
 
     private static boolean deadlock(Throwable error) {
         while (error != null) {
-            if (error instanceof PessimisticLockingFailureException) {
+            // Spring 6.x 对 MySQL 死锁(1213)与锁等待超时(1205)翻译为 CannotAcquireLockException，
+            // 其余数据库的死锁翻译为 DeadlockLoserDataAccessException，两类都必须重试。
+            if (error instanceof CannotAcquireLockException || error instanceof DeadlockLoserDataAccessException) {
                 return true;
             }
             error = error.getCause();
