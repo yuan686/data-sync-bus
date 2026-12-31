@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onContentUpdated, useRoute } from 'vitepress'
 
 interface Point {
   x: number
@@ -51,6 +52,26 @@ function isEligible(target: EventTarget | null): target is HTMLImageElement {
   if (target.closest('.VPHero, .VPNav, .VPSidebar, .VPFooter, .dsb-viewer')) return false
   return Boolean(target.closest('.vp-doc'))
 }
+
+function prepareImage(image: HTMLImageElement): void {
+  if (!isEligible(image)) return
+  if (!image.hasAttribute('tabindex')) image.setAttribute('tabindex', '0')
+  if (!image.hasAttribute('role')) image.setAttribute('role', 'button')
+  if (!image.hasAttribute('aria-label')) {
+    const alt = image.getAttribute('alt')?.trim()
+    image.setAttribute('aria-label', alt ? `放大查看：${alt}` : '放大查看图片')
+  }
+}
+
+function scanImages(): void {
+  document.querySelectorAll<HTMLImageElement>('.vp-doc img').forEach(prepareImage)
+}
+
+const route = useRoute()
+watch(
+  () => route.path,
+  () => close()
+)
 
 function updateBaseMetrics(): { vw: number; vh: number } {
   const vw = window.innerWidth
@@ -104,12 +125,13 @@ function onClick(event: MouseEvent): void {
 }
 
 function zoomAt(nextScale: number, clientX: number, clientY: number): void {
-  const vw = window.innerWidth
-  const vh = window.innerHeight
+  const rect = stage.value?.getBoundingClientRect()
+  const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
+  const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2
   const before = scale.value
   const after = clamp(nextScale, MIN_SCALE, MAX_SCALE)
-  const px = clientX - vw / 2
-  const py = clientY - vh / 2
+  const px = clientX - centerX
+  const py = clientY - centerY
   const ratio = after / before
   tx.value = px - (px - tx.value) * ratio
   ty.value = py - (py - ty.value) * ratio
@@ -134,7 +156,10 @@ function onDoubleClick(event: MouseEvent): void {
 }
 
 function zoomBy(factor: number): void {
-  zoomAt(scale.value * factor, window.innerWidth / 2, window.innerHeight / 2)
+  const rect = stage.value?.getBoundingClientRect()
+  const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
+  const cy = rect ? rect.top + rect.height / 2 : window.innerHeight / 2
+  zoomAt(scale.value * factor, cx, cy)
 }
 
 function resetOriginal(): void {
@@ -159,11 +184,15 @@ function midpoint(a: Point, b: Point): Point {
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (!visible.value || event.button !== 0 && event.pointerType === 'mouse') return
+  if (!visible.value || (event.button !== 0 && event.pointerType === 'mouse')) return
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
   dragged = false
   downOnBackground = event.target === stage.value
-  stage.value?.setPointerCapture?.(event.pointerId)
+  try {
+    stage.value?.setPointerCapture?.(event.pointerId)
+  } catch {
+    // 指针已释放或为合成事件时忽略捕获失败
+  }
   if (pointers.size === 2) {
     const [a, b] = Array.from(pointers.values())
     pinch = {
@@ -194,20 +223,16 @@ function onPointerMove(event: PointerEvent): void {
     return
   }
 
-  if (pointers.size === 1 && !pinch) {
+  if (pointers.size === 1) {
     tx.value += current.x - previous.x
     ty.value += current.y - previous.y
   }
 }
 
 function onPointerUp(event: PointerEvent): void {
+  if (!pointers.has(event.pointerId)) return
   pointers.delete(event.pointerId)
   if (pointers.size < 2) pinch = null
-  if (pointers.size === 1) {
-    const remaining = Array.from(pointers.values())[0]
-    pointers.clear()
-    pointers.set(-1, remaining)
-  }
 }
 
 function onStageClick(event: MouseEvent): void {
@@ -215,7 +240,13 @@ function onStageClick(event: MouseEvent): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!visible.value) return
+  if (!visible.value) {
+    if ((event.key === 'Enter' || event.key === ' ') && isEligible(event.target)) {
+      event.preventDefault()
+      void open(event.target)
+    }
+    return
+  }
   if (event.key === 'Escape') {
     event.preventDefault()
     close()
@@ -252,9 +283,14 @@ function onResize(): void {
 }
 
 onMounted(() => {
+  scanImages()
   document.addEventListener('click', onClick, true)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', onResize)
+})
+
+onContentUpdated(() => {
+  scanImages()
 })
 
 onUnmounted(() => {

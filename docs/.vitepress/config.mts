@@ -1,6 +1,19 @@
-import { defineConfig } from 'vitepress'
+import { defineConfig, type MarkdownRenderer } from 'vitepress'
 
 const REPO = 'https://github.com/yuan686/data-sync-bus'
+
+// 在行内代码的分隔符与驼峰边界处插入 <wbr>，让长路径 / 配置键 / 类名可以按语义位置折行，
+// 既不会把表格列撑得过宽，也不会在单词中间被硬生生截断（复制时也不带入多余字符）
+function breakableInlineCode(md: MarkdownRenderer) {
+  md.renderer.rules.code_inline = (tokens, idx, _options, _env, self) => {
+    const token = tokens[idx]
+    const html = md.utils
+      .escapeHtml(token.content)
+      .replace(/([a-z0-9])([A-Z])/g, '$1<wbr>$2')
+      .replace(/([/.\-(),:=])/g, '$1<wbr>')
+    return `<code${self.renderAttrs(token)}>${html}</code>`
+  }
+}
 
 export default defineConfig({
   base: '/data-sync-bus/',
@@ -20,9 +33,27 @@ export default defineConfig({
       content: '业务变更总线：Outbox、Relay、aggregate_version、全量回填、幂等消费与可靠通知的设计原理与接入指南'
     }]
   ],
+  markdown: {
+    codeCopyButtonTitle: '复制代码',
+    config(md) {
+      breakableInlineCode(md)
+    }
+  },
   themeConfig: {
     logo: '/logo.svg',
     siteTitle: 'data-sync-bus',
+    darkModeSwitchLabel: '外观',
+    darkModeSwitchTitle: '切换到深色模式',
+    lightModeSwitchTitle: '切换到浅色模式',
+    sidebarMenuLabel: '菜单',
+    returnToTopLabel: '回到顶部',
+    skipToContentLabel: '跳转到正文',
+    notFound: {
+      title: '页面未找到',
+      quote: '您访问的页面不存在或已被移动，可以返回首页，或通过顶部导航继续浏览文档。',
+      linkLabel: '返回首页',
+      linkText: '返回首页'
+    },
     nav: [
       { text: '开始使用', link: '/guide/overview', activeMatch: '^/guide/(overview|architecture|quick-start)' },
       {
@@ -130,10 +161,16 @@ export default defineConfig({
           modal: {
             noResultsText: '没有找到相关结果',
             resetButtonTitle: '清除查询条件',
+            backButtonTitle: '关闭搜索',
+            displayDetails: '显示详细列表',
             footer: {
               selectText: '选择',
+              selectKeyAriaLabel: '回车',
               navigateText: '切换',
-              closeText: '关闭'
+              navigateUpKeyAriaLabel: '上箭头',
+              navigateDownKeyAriaLabel: '下箭头',
+              closeText: '关闭',
+              closeKeyAriaLabel: '退出'
             }
           }
         }

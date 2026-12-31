@@ -5,7 +5,7 @@
 1. **先跑通仓库示例**（约 10 分钟）：用现成的生产端/消费端示例验证端到端链路。
 2. **再接入自己的业务**：分别给出「数据同步」与「消息通知」的完整接入步骤、代码、配置与验证方法。
 
-> 如果不确定该选哪条路径，先看[接入路径决策](#0-接入路径决策)。各 Starter 的完整配置与机制细节见[生产端 Starter](/guide/producer)、[消费端 Starter](/guide/consumer)、[可靠通知 Starter](/guide/notification)。
+> 如果不确定该选哪条路径，先看[接入路径决策](#_0-接入路径决策)。各 Starter 的完整配置与机制细节见[生产端 Starter](/guide/producer)、[消费端 Starter](/guide/consumer)、[可靠通知 Starter](/guide/notification)。
 
 ## 0. 接入路径决策
 

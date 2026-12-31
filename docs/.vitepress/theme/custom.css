@@ -15,6 +15,42 @@
   --dsb-shadow-lift: 0 10px 30px rgba(15, 23, 42, 0.12);
   --dsb-viewer-overlay: rgba(15, 23, 42, 0.9);
   --dsb-viewer-bar: rgba(30, 41, 59, 0.96);
+  /* 语义色：行内代码（紫）、引用块（蓝灰）、提示块按 tip/info/warning/danger 区分 */
+  --dsb-code-text: #6d28d9;
+  --dsb-code-bg: rgba(124, 58, 237, 0.09);
+  --vp-code-color: var(--dsb-code-text);
+  --vp-code-bg: var(--dsb-code-bg);
+  --dsb-quote-bg: #f8fafc;
+  --dsb-quote-border: #3b82f6;
+  --dsb-tip-text: #047857;
+  --dsb-tip-body: #065f46;
+  --dsb-tip-hover: #065f46;
+  --dsb-tip-border: #10b981;
+  --dsb-tip-line: #a7f3d0;
+  --dsb-tip-bg: #ecfdf5;
+  --dsb-tip-soft: rgba(16, 185, 129, 0.15);
+  --vp-c-tip-1: var(--dsb-tip-text);
+  --vp-c-tip-2: var(--dsb-tip-hover);
+  --vp-c-tip-3: #064e3b;
+  --vp-c-tip-soft: var(--dsb-tip-soft);
+  --dsb-info-text: #1d4ed8;
+  --dsb-info-body: #1e3a8a;
+  --dsb-info-border: #3b82f6;
+  --dsb-info-line: #bfdbfe;
+  --dsb-info-bg: #eff6ff;
+  --dsb-info-soft: rgba(37, 99, 235, 0.12);
+  --dsb-warning-text: #b45309;
+  --dsb-warning-body: #78350f;
+  --dsb-warning-border: #f59e0b;
+  --dsb-warning-line: #fde68a;
+  --dsb-warning-bg: #fffbeb;
+  --dsb-warning-soft: rgba(245, 158, 11, 0.16);
+  --dsb-danger-text: #b91c1c;
+  --dsb-danger-body: #7f1d1d;
+  --dsb-danger-border: #dc2626;
+  --dsb-danger-line: #fca5a5;
+  --dsb-danger-bg: #fef2f2;
+  --dsb-danger-soft: rgba(220, 38, 38, 0.12);
 }
 
 .dark {
@@ -30,6 +66,39 @@
   --dsb-shadow-lift: 0 10px 30px rgba(0, 0, 0, 0.5);
   --dsb-viewer-overlay: rgba(2, 6, 23, 0.94);
   --dsb-viewer-bar: rgba(15, 23, 42, 0.98);
+  --dsb-code-text: #c4b5fd;
+  --dsb-code-bg: rgba(167, 139, 250, 0.16);
+  --dsb-quote-bg: #161b26;
+  --dsb-quote-border: #60a5fa;
+  --dsb-tip-text: #34d399;
+  --dsb-tip-body: #a7f3d0;
+  --dsb-tip-hover: #6ee7b7;
+  --dsb-tip-border: #10b981;
+  --dsb-tip-line: rgba(16, 185, 129, 0.34);
+  --dsb-tip-bg: rgba(16, 185, 129, 0.12);
+  --dsb-tip-soft: rgba(16, 185, 129, 0.22);
+  --vp-c-tip-1: var(--dsb-tip-text);
+  --vp-c-tip-2: var(--dsb-tip-hover);
+  --vp-c-tip-3: #a7f3d0;
+  --vp-c-tip-soft: var(--dsb-tip-soft);
+  --dsb-info-text: #93c5fd;
+  --dsb-info-body: #bfdbfe;
+  --dsb-info-border: #3b82f6;
+  --dsb-info-line: rgba(59, 130, 246, 0.36);
+  --dsb-info-bg: rgba(59, 130, 246, 0.13);
+  --dsb-info-soft: rgba(59, 130, 246, 0.22);
+  --dsb-warning-text: #fbbf24;
+  --dsb-warning-body: #fde68a;
+  --dsb-warning-border: #f59e0b;
+  --dsb-warning-line: rgba(245, 158, 11, 0.36);
+  --dsb-warning-bg: rgba(245, 158, 11, 0.12);
+  --dsb-warning-soft: rgba(245, 158, 11, 0.22);
+  --dsb-danger-text: #fca5a5;
+  --dsb-danger-body: #fecaca;
+  --dsb-danger-border: #f87171;
+  --dsb-danger-line: rgba(248, 113, 113, 0.4);
+  --dsb-danger-bg: rgba(239, 68, 68, 0.16);
+  --dsb-danger-soft: rgba(239, 68, 68, 0.26);
 }
 
 html {
@@ -109,16 +178,156 @@ html {
 }
 
 .vp-doc blockquote {
-  border-left-color: var(--vp-c-brand-2);
+  margin: 18px 0;
+  padding: 10px 18px;
+  border-left: 4px solid var(--dsb-quote-border);
+  border-radius: 0 8px 8px 0;
+  background-color: var(--dsb-quote-bg);
+  color: var(--vp-c-text-2);
 }
 
-/* 提示块：圆角与轻投影 */
+.vp-doc blockquote > p {
+  margin: 8px 0;
+}
+
+/* 提示块：按语义区分背景、边框、标题与强调文字颜色
+   tip 绿（提示/目标）· info 蓝（说明/要点）· warning 琥珀（注意）· danger 红（严格禁止/线上事故） */
 .vp-doc .custom-block {
+  --dsb-block-accent: var(--dsb-info-border);
+  --dsb-block-line: var(--dsb-info-line);
+  --dsb-block-bg: var(--dsb-info-bg);
+  --dsb-block-text: var(--dsb-info-text);
+  --dsb-block-soft: var(--dsb-info-soft);
+  margin: 18px 0;
+  padding: 14px 18px;
+  border: 1px solid var(--dsb-block-line);
+  border-left: 4px solid var(--dsb-block-accent);
   border-radius: 10px;
+  background-color: var(--dsb-block-bg);
+  color: var(--vp-c-text-2);
   box-shadow: var(--dsb-shadow-soft);
 }
 
-/* 表格铺满正文宽度，长路径与表头换行，避免把右侧列顶出可视区 */
+.vp-doc .custom-block.tip {
+  --dsb-block-accent: var(--dsb-tip-border);
+  --dsb-block-line: var(--dsb-tip-line);
+  --dsb-block-bg: var(--dsb-tip-bg);
+  --dsb-block-text: var(--dsb-tip-text);
+  --dsb-block-soft: var(--dsb-tip-soft);
+}
+
+.vp-doc .custom-block.info,
+.vp-doc .custom-block.note {
+  --dsb-block-accent: var(--dsb-info-border);
+  --dsb-block-line: var(--dsb-info-line);
+  --dsb-block-bg: var(--dsb-info-bg);
+  --dsb-block-text: var(--dsb-info-text);
+  --dsb-block-soft: var(--dsb-info-soft);
+}
+
+.vp-doc .custom-block.warning {
+  --dsb-block-accent: var(--dsb-warning-border);
+  --dsb-block-line: var(--dsb-warning-line);
+  --dsb-block-bg: var(--dsb-warning-bg);
+  --dsb-block-text: var(--dsb-warning-text);
+  --dsb-block-soft: var(--dsb-warning-soft);
+}
+
+.vp-doc .custom-block.danger {
+  --dsb-block-accent: var(--dsb-danger-border);
+  --dsb-block-line: var(--dsb-danger-line);
+  --dsb-block-bg: var(--dsb-danger-bg);
+  --dsb-block-text: var(--dsb-danger-text);
+  --dsb-block-soft: var(--dsb-danger-soft);
+  border-left-width: 5px;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.12);
+}
+
+.dark .vp-doc .custom-block.danger {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.vp-doc .custom-block p.custom-block-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--dsb-block-text);
+}
+
+.vp-doc .custom-block.tip .custom-block-title,
+.vp-doc .custom-block.tip a,
+.vp-doc .custom-block.tip code,
+.vp-doc .custom-block.tip strong {
+  color: var(--dsb-tip-text);
+}
+
+.vp-doc .custom-block.info .custom-block-title,
+.vp-doc .custom-block.info a,
+.vp-doc .custom-block.info code,
+.vp-doc .custom-block.info strong,
+.vp-doc .custom-block.note .custom-block-title,
+.vp-doc .custom-block.note a,
+.vp-doc .custom-block.note code,
+.vp-doc .custom-block.note strong {
+  color: var(--dsb-info-text);
+}
+
+.vp-doc .custom-block.warning .custom-block-title,
+.vp-doc .custom-block.warning a,
+.vp-doc .custom-block.warning code,
+.vp-doc .custom-block.warning strong {
+  color: var(--dsb-warning-text);
+}
+
+.vp-doc .custom-block.danger .custom-block-title,
+.vp-doc .custom-block.danger a,
+.vp-doc .custom-block.danger code,
+.vp-doc .custom-block.danger strong {
+  color: var(--dsb-danger-text);
+}
+
+.vp-doc .custom-block code {
+  background-color: var(--dsb-block-soft);
+}
+
+/* 提示块正文也带语义色调，便于一眼区分核心提示、注意事项与严格禁止 */
+.vp-doc .custom-block.tip p,
+.vp-doc .custom-block.tip li {
+  color: var(--dsb-tip-body);
+}
+
+.vp-doc .custom-block.info p,
+.vp-doc .custom-block.info li,
+.vp-doc .custom-block.note p,
+.vp-doc .custom-block.note li {
+  color: var(--dsb-info-body);
+}
+
+.vp-doc .custom-block.warning p,
+.vp-doc .custom-block.warning li {
+  color: var(--dsb-warning-body);
+}
+
+.vp-doc .custom-block.danger p,
+.vp-doc .custom-block.danger li {
+  color: var(--dsb-danger-body);
+}
+
+.vp-doc .custom-block table {
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--vp-c-text-2);
+}
+
+.vp-doc .custom-block th {
+  background-color: rgba(255, 255, 255, 0.55);
+}
+
+.dark .vp-doc .custom-block th {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* 表格铺满正文宽度，长路径与表头换行；窄屏下超宽表格在表格内部横向滚动，不撑破页面 */
 .vp-doc table {
   display: table;
   width: 100%;
@@ -132,8 +341,9 @@ html {
 .vp-doc th,
 .vp-doc td {
   white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
+  min-width: 3.5em;
   vertical-align: top;
 }
 
@@ -146,8 +356,27 @@ html {
 .vp-doc td code,
 .vp-doc th code {
   white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+/* 表格内的短链接（如「详见 §2.1」）保持一行，避免最后一列被压缩成竖排 */
+.vp-doc td a,
+.vp-doc th a {
+  white-space: nowrap;
+}
+
+/* 表格首列作为「场景名」略微加重，提升导航表可读性 */
+.vp-doc tbody td:first-child {
+  font-weight: 500;
+}
+
+/* 正文重点词：加粗并用主题色；提示块内重点词与标题跟随所在块的语义色 */
+.vp-doc p strong,
+.vp-doc li strong,
+.vp-doc td strong,
+.vp-doc blockquote strong {
+  color: var(--vp-c-brand-1);
 }
 
 /* 表格行：斑马纹与悬停高亮 */
@@ -210,14 +439,14 @@ html {
   box-shadow: var(--dsb-shadow-lift);
 }
 
-/* Hero 图标缓慢浮动 */
+/* Hero 图标缓慢浮动（保留 VitePress 用于居中的 translate(-50%, -50%)） */
 @keyframes dsb-float {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translate(-50%, -50%);
   }
   50% {
-    transform: translateY(-8px);
+    transform: translate(-50%, calc(-50% - 8px));
   }
 }
 
@@ -404,8 +633,9 @@ html {
   }
 
   .vp-doc div[class*='language-'] {
+    margin: 16px 0;
     font-size: 12.5px;
-    border-radius: 8px;
+    border-radius: 10px;
   }
 
   .vp-doc img {
@@ -431,6 +661,86 @@ html {
 
   .dsb-viewer__hint {
     font-size: 11px;
+  }
+}
+
+/* 窄屏（平板、手机及 960–1023px 窄视口）：超宽表格改为表格内部横向滚动，
+   避免撑破页面或把列挤成一字一行 */
+@media (max-width: 1023px) {
+  .vp-doc table {
+    display: block;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .vp-doc table::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .vp-doc table::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.5);
+    border-radius: 6px;
+  }
+}
+
+/* 导航在 1120px 以下切换为移动端形态：
+   VitePress 默认在 768px 就展开桌面导航，本站导航项较多，768–1119px 会被截断或撑出横向滚动条 */
+@media (max-width: 1119px) {
+  .VPNavBarHamburger {
+    display: flex !important;
+  }
+
+  .VPNavBarMenu,
+  .VPNavBarExtra,
+  .VPNavBarAppearance,
+  .VPNavBarSocialLinks,
+  .VPNavBarTranslations {
+    display: none !important;
+  }
+
+  .VPNavScreen {
+    display: block !important;
+  }
+
+  .VPNavBarSearch {
+    flex-grow: 0 !important;
+    margin-left: auto;
+    padding-left: 0 !important;
+  }
+
+  .VPNavBarSearch .DocSearch-Button {
+    justify-content: center !important;
+    width: 48px !important;
+    height: 55px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background-color: transparent !important;
+  }
+
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Placeholder,
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Keys {
+    display: none !important;
+  }
+
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Search-Icon {
+    top: 0 !important;
+    margin-right: 0 !important;
+    width: 16px !important;
+    height: 16px !important;
+    color: var(--vp-c-text-1) !important;
+  }
+}
+
+/* 触屏设备没有悬停态：代码块复制按钮常显，并隐藏语言标签避免重叠 */
+@media (hover: none) {
+  .vp-doc [class*='language-'] > button.copy {
+    opacity: 1;
+  }
+
+  .vp-doc [class*='language-'] > button.copy + span.lang {
+    opacity: 0;
   }
 }
 
