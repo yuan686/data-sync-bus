@@ -2,9 +2,12 @@ package com.datasync.notification.config;
 
 import com.datasync.common.support.BusConstants;
 import com.datasync.consumer.config.DataSyncConsumerProperties;
+import com.datasync.notification.delivery.MonitoringNotificationSender;
 import com.datasync.notification.delivery.NotificationIntentDispatcher;
 import com.datasync.notification.delivery.NotificationIntentStore;
 import com.datasync.notification.delivery.NotificationSender;
+import com.datasync.notification.delivery.NotificationSenderLoader;
+import com.datasync.notification.handler.NotificationEventInterceptor;
 import com.datasync.notification.handler.NotificationHandler;
 import com.datasync.notification.inbox.NotificationConsumerFactory;
 import com.datasync.notification.inbox.NotificationConsumers;
@@ -26,7 +29,10 @@ import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 可靠通知自动装配。只在注册 {@link NotificationHandler} 后读取数据源、建表并启动消费。
@@ -60,9 +66,13 @@ public class DataSyncNotificationAutoConfiguration {
             DataSyncNotificationProperties properties, DataSyncConsumerProperties consumerProperties,
             Environment environment,
             BeanFactory beans, ObjectProvider<NotificationHandler<?>> handlers,
-            ObjectProvider<NotificationSender> senders, ObjectProvider<MeterRegistry> meters) {
+            ObjectProvider<NotificationSender> senders,
+            ObjectProvider<NotificationEventInterceptor> interceptors,
+            ObjectProvider<MeterRegistry> meters) {
         List<? extends NotificationHandler<?>> notificationHandlers = handlers.orderedStream().toList();
-        List<NotificationSender> notificationSenders = senders.orderedStream().toList();
+        MeterRegistry registry = meters.getIfAvailable();
+        List<NotificationSender> notificationSenders = decorateSenders(mergeSenders(senders.orderedStream().toList()),
+                registry);
         validate(properties);
         DataSource dataSource = dataSource(properties, beans);
         boolean external = properties.getDispatch().isEnabled() && !notificationSenders.isEmpty();
@@ -72,7 +82,7 @@ public class DataSyncNotificationAutoConfiguration {
         NotificationInboxStore notificationStore = new NotificationInboxStore(dataSource);
         NotificationConsumers notificationConsumers = NotificationConsumerFactory.create(properties,
                 environment.getProperty(APPLICATION_NAME_PROPERTY), consumerProperties, notificationStore,
-                notificationHandlers, external, meters.getIfAvailable());
+                notificationHandlers, external, registry, interceptors.orderedStream().toList());
         if (!external) {
             return new NotificationRuntime(notificationConsumers, null, null);
         }
@@ -80,6 +90,31 @@ public class DataSyncNotificationAutoConfiguration {
         NotificationIntentDispatcher dispatcher = new NotificationIntentDispatcher(properties.getDispatch(), intentStore,
                 notificationSenders);
         return new NotificationRuntime(notificationConsumers, dispatcher, new NotificationService(intentStore));
+    }
+
+    /**
+     * 合并 Spring Bean 与 SPI 注册的渠道适配器：渠道名重复时 Spring Bean 优先，
+     * SPI 实现只在渠道未注册时生效。
+     */
+    private static List<NotificationSender> mergeSenders(List<NotificationSender> springSenders) {
+        Set<String> registered = springSenders.stream().map(NotificationSender::channel)
+                .collect(Collectors.toSet());
+        List<NotificationSender> merged = new ArrayList<>(springSenders);
+        for (NotificationSender spiSender : NotificationSenderLoader.load()) {
+            if (spiSender.channel() != null && registered.add(spiSender.channel())) {
+                merged.add(spiSender);
+            }
+        }
+        return merged;
+    }
+
+    /** 有指标注册表时为每个渠道适配器套上指标装饰器，装饰不改变渠道语义。 */
+    private static List<NotificationSender> decorateSenders(List<NotificationSender> senders, MeterRegistry registry) {
+        if (registry == null) {
+            return senders;
+        }
+        return senders.stream().map(sender -> sender instanceof MonitoringNotificationSender ? sender
+                : new MonitoringNotificationSender(sender, registry)).toList();
     }
 
     private static DataSource dataSource(DataSyncNotificationProperties properties, BeanFactory beans) {
@@ -103,6 +138,10 @@ public class DataSyncNotificationAutoConfiguration {
         if (dispatch.getThreads() < 1 || dispatch.getThreads() > BusConstants.MAX_CONCURRENCY) {
             throw new IllegalStateException(prefix + ".dispatch.threads 应在 1 到 "
                     + BusConstants.MAX_CONCURRENCY + " 之间");
+        }
+        if (dispatch.getBatchSize() < 1 || dispatch.getBatchSize() > BusConstants.MAX_BATCH_SIZE) {
+            throw new IllegalStateException(prefix + ".dispatch.batch-size 应在 1 到 "
+                    + BusConstants.MAX_BATCH_SIZE + " 之间");
         }
         if (dispatch.getMaxAttempts() < 1 || dispatch.getMaxAttempts() > BusConstants.MAX_ATTEMPTS) {
             throw new IllegalStateException(prefix + ".dispatch.max-attempts 应在 1 到 "

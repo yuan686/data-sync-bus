@@ -16,7 +16,7 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
 </dependency>
 ```
 

@@ -4,7 +4,7 @@
 |----|------|
 | 服务 | `data-sync-example-producer` |
 | 服务职责 | 主数据生产端示例：事务内登记业务变更到 outbox，并提供商品、商品详情与手动重发业务接口 |
-| 契约来源 | 本仓库 `data-sync-example/producer/src/main/java/com/datasync/example/producer/controller/` 与 `data-sync-example/common/src/main/java/com/datasync/example/common/`（基于当前代码 v1.0.6，2026-12-28） |
+| 契约来源 | 本仓库 `data-sync-example/producer/src/main/java/com/datasync/example/producer/controller/` 与 `data-sync-example/common/src/main/java/com/datasync/example/common/`（基于当前代码 v1.0.7，2026-12-28） |
 | 文档版本 / 更新时间 | v1 / 2026-12-28 |
 
 ## 模块文档清单

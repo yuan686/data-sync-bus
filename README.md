@@ -24,14 +24,15 @@
 | 失败恢复 | 指数退避重试、不可重试错误与重试超限进入 `bus_dead_letter`，保留原 `event_id` 支持人工重放 |
 | 全量回填 | 「租户 → 范围 → 主键」三级游标分块读取，复用 Outbox 与 Relay；支持夜间窗口、速率与背压控制 |
 | 幂等镜像同步 | 声明 `MirrorDefinition` 即按 `aggregate_version` 条件 UPSERT，旧版本不会覆盖新数据 |
-| 可靠通知（可选） | 事务 Inbox 去重 + Notification Intent 状态机，将外部发送与 Kafka 消费解耦 |
+| 可靠通知（可选） | 事务 Inbox 去重 + Notification Intent 状态机，批量领取降低投递时延；将外部发送与 Kafka 消费解耦 |
+| 扩展点 | 渠道适配器支持 Spring Bean 与 Java SPI 双注册、`NotificationEventInterceptor` 责任链、指标装饰器与 Micrometer 渠道指标 |
 | 可观测 | Micrometer 指标、健康检查、`总线告警` 结构化日志与消费回调 |
 
 **语义边界**：生产端投递为 at-least-once，消费端幂等实现 effectively-once processing，不承诺端到端 exactly-once；`Delivered` 仅代表渠道受理，不等于用户已收到或已读；本仓库不内置短信/邮件/推送渠道实现。
 
 ## 模块与版本
 
-当前版本 `1.0.6`（JDK 21，Spring Boot 3.5.16）。依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`。
+当前版本 `1.0.7`（JDK 21，Spring Boot 3.5.16）。依赖方向单向：`producer-starter → common`、`consumer-starter → common`、`notification-starter → consumer-starter`。
 
 | 模块 | 职责 |
 |---|---|
@@ -48,21 +49,21 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-producer-spring-boot-starter</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
 </dependency>
 
 <!-- 消费端：幂等镜像同步 / ChangeHandler -->
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-consumer-spring-boot-starter</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
 </dependency>
 
 <!-- 可选：可靠通知（传递依赖消费端 Starter） -->
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-notification-spring-boot-starter</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
 </dependency>
 ```
 

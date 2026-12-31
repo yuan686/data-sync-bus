@@ -84,10 +84,9 @@ class NotificationFlowExampleTest {
 
         assertTrue(dispatcher.dispatchOnce());
         assertEquals("RETRY_WAIT", status("owner-sms"));
-        assertTrue(dispatcher.dispatchOnce(), "其他到期动作可先于重试动作发送");
+        assertEquals("SENT", status("warehouse-push"), "批量领取时到期动作在同一轮一并发送");
         assertTrue(dispatcher.dispatchOnce(), "重试动作重新到期后再次被领取");
         assertEquals("SENT", status("owner-sms"));
-        assertEquals("SENT", status("warehouse-push"));
         assertFalse(dispatcher.dispatchOnce());
 
         assertEquals(2, sms.tasks.size(), "可重试发送失败应复用同一意图 ID");

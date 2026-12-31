@@ -42,7 +42,7 @@ public interface OutboxMapper extends OutboxStore {
                  @Param("error") String error);
 
     @Override
-    int sweepExpiredLeases(@Param("domain") String domain);
+    int sweepExpiredLeases(@Param("domain") String domain, @Param("limit") int limit);
 
     @Override
     long countPending(@Param("domain") String domain);

@@ -32,6 +32,8 @@ public class RelayStateService {
 
     private static final int TXN_MAX_ATTEMPTS = 3;
     private static final int DEAD_LETTER_CHUNK = BusConstants.CHUNK_SIZE;
+    /** 单轮租约回收上限：积压时分轮回收，避免一条 UPDATE 长时间持锁。 */
+    private static final int SWEEP_LIMIT = BusConstants.CHUNK_SIZE;
 
     private final OutboxStore outboxStore;
     private final DeadLetterMapper deadLetterMapper;
@@ -172,12 +174,13 @@ public class RelayStateService {
     }
 
     /**
-     * 扫描并释放指定域中租约已过期的发送中行
+     * 扫描并释放指定域中租约已过期的发送中行。单轮有界回收；未清完时下轮调度继续，
+     * 返回本次回收行数，小于上限表示本轮已回收完。
      * @param domain 数据域名称
      */
     public int sweepExpiredLeases(String domain) {
         int[] count = new int[1];
-        inTransaction(() -> count[0] = outboxStore.sweepExpiredLeases(domain));
+        inTransaction(() -> count[0] = outboxStore.sweepExpiredLeases(domain, SWEEP_LIMIT));
         return count[0];
     }
 }

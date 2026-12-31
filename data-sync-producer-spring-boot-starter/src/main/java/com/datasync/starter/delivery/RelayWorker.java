@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 
 /**
@@ -215,8 +216,9 @@ public class RelayWorker implements SmartLifecycle {
             return;
         }
         running = true;
+        AtomicInteger index = new AtomicInteger();
         executor = Executors.newFixedThreadPool(shards.size(), r -> {
-            Thread t = new Thread(r, "bus-relay-" + domain);
+            Thread t = new Thread(r, "bus-relay-" + domain + "-" + index.incrementAndGet());
             t.setDaemon(true);
             return t;
         });

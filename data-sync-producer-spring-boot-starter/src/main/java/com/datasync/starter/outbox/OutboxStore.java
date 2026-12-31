@@ -33,8 +33,13 @@ public interface OutboxStore {
 
     int markDead(Collection<Long> ids, String token, String error);
 
-    /** 回收该域过期 INFLIGHT 租约，防止线程崩溃后永久卡住。时钟取库 {@code NOW(3)}。 */
-    int sweepExpiredLeases(String domain);
+    /**
+     * 回收该域过期 INFLIGHT 租约，防止线程崩溃后永久卡住。时钟取库 {@code NOW(3)}。
+     *
+     * <p>按 {@code limit} 有界回收：积压很大时分轮回收，避免单条 UPDATE 长时间持锁，
+     * 与按主键领取的写路径形成交叉加锁顺序；返回本次实际回收行数，未满 limit 表示本轮已回收完。</p>
+     */
+    int sweepExpiredLeases(String domain, int limit);
 
     long countPending(String domain);
 

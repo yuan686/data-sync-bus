@@ -90,10 +90,12 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </update>
 
+    <!-- LIMIT 有界回收：避免积压时一次锁定过多行，与按主键领取的写路径形成交叉锁顺序；剩余行由下轮调度继续回收。 -->
     <update id="sweepExpiredLeases">
         UPDATE bus_outbox
         SET status = 0, claim_token = NULL, lease_until = NULL
         WHERE domain = #{domain} AND status = 4 AND is_deleted = 0 AND lease_until &lt; NOW(3)
+        LIMIT #{limit}
     </update>
 
     <select id="countPending" resultType="long">

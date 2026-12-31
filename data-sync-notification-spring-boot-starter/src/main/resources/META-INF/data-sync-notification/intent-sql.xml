@@ -24,9 +24,13 @@
             result_message = CASE WHEN %1$s THEN ? ELSE ? END,
             updated_time = NOW(3)
         WHERE status = ? AND attempts &gt;= ? AND is_deleted = 0
+        ORDER BY id
+        LIMIT %2$d
     </sql>
 
-    <sql id="claim">
+    <!-- 批量领取：一条反连接查询取多个排序键的队头，逐条用 markInflight CAS 抢占；
+         抢占失败的行由并发实例处理，不重查。LIMIT 由 %1$d 注入。 -->
+    <sql id="claimBatch">
         SELECT i.id, i.intent_id, i.channel, i.ordering_key, i.payload_json, i.attempts
         FROM bus_notification_intent i
         LEFT JOIN bus_notification_intent p
@@ -42,7 +46,7 @@
           AND i.is_deleted = 0
           AND p.id IS NULL
         ORDER BY i.next_attempt_time, i.id
-        LIMIT 1
+        LIMIT %1$d
     </sql>
 
     <sql id="markInflight">

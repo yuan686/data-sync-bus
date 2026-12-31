@@ -83,6 +83,9 @@ public final class NotificationIntentStore {
     /**
      * 调低 max-attempts 后收敛历史等待行，避免永远留在 RETRY_WAIT 并阻塞排序键。
      * 幂等渠道可能上一轮结果不明，按 UNKNOWN 保守处理；其余确认可重试的失败标为 FAILED。
+     *
+     * <p>每轮按 {@code ORDER BY id LIMIT} 有界更新，避免大表上单条 UPDATE 长时间持锁；
+     * 循环到不足一批为止。被更新的行离开 RETRY_WAIT 后不再命中 WHERE，行数单调递减，必然终止。</p>
      */
     public void expireExhausted(Set<String> idempotentChannels, int maxAttempts) {
         String idempotent = idempotentClause(idempotentChannels);
@@ -95,34 +98,45 @@ public final class NotificationIntentStore {
         args.add("当前 max-attempts=" + maxAttempts + "，重试预算已耗尽，不再自动发送");
         args.add(NotificationIntentStatus.RETRY_WAIT.name());
         args.add(maxAttempts);
-        updateWithRetry(String.format(SQL.get("expireExhausted"), idempotent), args.toArray());
+        String sql = String.format(SQL.get("expireExhausted"), idempotent, RECOVER_LIMIT);
+        while (updateWithRetry(sql, args.toArray()) >= RECOVER_LIMIT) {
+            log.info("通知意图耗尽行超过单批 {} 条，继续分批收敛", RECOVER_LIMIT);
+        }
     }
 
     /**
-     * 领取一条已到期待发通知。有排序键时，只允许该订阅、渠道和排序键下最老的非终态动作执行；
-     * 前序失败或不明会阻挡后续，直到人工取消或确认。
+     * 批量领取已到期待发的通知。一条反连接查询取多个排序键的队头，再逐条按
+     * 状态与尝试次数 CAS 抢占；抢占失败的行说明已被并发实例领取，直接跳过不重查。
+     * {@code limit = 1} 即退化为单条领取。
+     *
+     * <p>排序键语义：同 (subscriber, channel, ordering_key) 只有最老的非终态动作可领取，
+     * 前序失败或不明会阻挡后续，直到人工取消或确认。</p>
+     *
+     * @param maxAttempts 单条最大尝试次数
+     * @param lease 发送租约时长
+     * @param limit 本次最多领取条数
+     * @return 抢占成功的通知意图，按到期时间升序
      */
-    public Claim claim(int maxAttempts, Duration lease) {
-        List<Claim> rows = jdbc.query(SQL.get("claim"), CLAIM_MAPPER,
+    public List<Claim> claimBatch(int maxAttempts, Duration lease, int limit) {
+        List<Claim> rows = jdbc.query(String.format(SQL.get("claimBatch"), limit), CLAIM_MAPPER,
                 NotificationIntentStatus.SENT.name(), NotificationIntentStatus.CANCELLED.name(),
                 NotificationIntentStatus.RESOLVED.name(), NotificationIntentStatus.PENDING.name(),
                 NotificationIntentStatus.RETRY_WAIT.name(), maxAttempts);
-        if (rows.isEmpty()) {
-            return null;
+        List<Claim> claimed = new ArrayList<>(rows.size());
+        for (Claim current : rows) {
+            String token = UUID.randomUUID().toString();
+            int attempts = current.attempts() + 1;
+            int updated = updateWithRetry(SQL.get("markInflight"),
+                    NotificationIntentStatus.SENDING.name(), attempts, token,
+                    delayMicros(lease.toMillis()), current.id(),
+                    NotificationIntentStatus.PENDING.name(), NotificationIntentStatus.RETRY_WAIT.name(),
+                    current.attempts());
+            if (updated == 1) {
+                claimed.add(new Claim(current.id(), current.intentId(), current.channel(), current.orderingKey(),
+                        current.payloadJson(), attempts, token));
+            }
         }
-        Claim current = rows.get(0);
-        String token = UUID.randomUUID().toString();
-        int attempts = current.attempts() + 1;
-        int updated = updateWithRetry(SQL.get("markInflight"),
-                NotificationIntentStatus.SENDING.name(), attempts, token,
-                delayMicros(lease.toMillis()), current.id(),
-                NotificationIntentStatus.PENDING.name(), NotificationIntentStatus.RETRY_WAIT.name(),
-                current.attempts());
-        if (updated != 1) {
-            return null;
-        }
-        return new Claim(current.id(), current.intentId(), current.channel(), current.orderingKey(),
-                current.payloadJson(), attempts, token);
+        return claimed;
     }
 
     /**

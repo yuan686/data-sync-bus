@@ -5,7 +5,7 @@
 | 服务 | `data-sync-example-consumer` |
 | 模块 | `product-detail` |
 | 接口范围 | 对外接口 |
-| 契约来源 | `data-sync-example/consumer/src/main/java/com/datasync/example/consumer/controller/ProductDetailMirrorController.java`（基于当前代码 v1.0.6，2026-12-28） |
+| 契约来源 | `data-sync-example/consumer/src/main/java/com/datasync/example/consumer/controller/ProductDetailMirrorController.java`（基于当前代码 v1.0.7，2026-12-28） |
 | 文档版本 / 更新时间 | v1 / 2026-12-28 |
 | 变更记录 | v1：新增认证鉴权、按租户分页查询 |
 

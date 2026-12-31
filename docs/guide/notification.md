@@ -18,7 +18,7 @@
 <dependency>
     <groupId>io.github.yuan686</groupId>
     <artifactId>data-sync-notification-spring-boot-starter</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
 </dependency>
 ```
 
@@ -194,6 +194,7 @@ data-sync:
     dispatch:
       enabled: true                      # 有无 NotificationSender 且开启时才启动外发线程
       threads: 2                         # 并发发送线程数 1~64
+      batch-size: 16                     # 单轮批量领取的意图上限，1~1000
       poll-interval: 1s
       lease: 2m                          # 发送租约，必须大于一次渠道调用的最长耗时
       max-attempts: 8                    # 单条意图连续失败尝试上限
@@ -221,6 +222,7 @@ data-sync:
 | `subscriptions.<name>.include-backfill` | 空 | 覆盖公共 `include-backfill` |
 | `dispatch.enabled` | `true` | 是否启动外发执行器；无 `NotificationSender` 时不启动 |
 | `dispatch.threads` | `1` | 1 ~ 64；发件线程数 |
+| `dispatch.batch-size` | `16` | 1 ~ 1000；单轮批量领取的意图上限，一轮内共享一次反连接查询，逐条 CAS 抢占 |
 | `dispatch.poll-interval` | `1s` | 空闲轮询间隔，不得小于 10ms |
 | `dispatch.lease` | `2m` | 发送租约，必须大于渠道调用超时；到期未归还由其他实例回收 |
 | `dispatch.max-attempts` | `8` | 1 ~ 100；调低后历史 `RETRY_WAIT` 若已达新上限会在下次调度时收敛 |
@@ -232,7 +234,7 @@ data-sync:
 启动时会校验并在不合法时抛 `IllegalStateException` 导致应用启动失败：
 
 - `batch-size` 不在 1~1000。
-- `dispatch.threads` 不在 1~64、`dispatch.max-attempts` 不在 1~100。
+- `dispatch.threads` 不在 1~64、`dispatch.max-attempts` 不在 1~100、`dispatch.batch-size` 不在 1~1000。
 - `dispatch.poll-interval` 小于 10ms、`dispatch.lease` 小于 1ms、退避配置不合法。
 - 存在多个 `DataSource` 且未配置 `data-source`。
 - 启用的多个订阅配置成相同的 Kafka 地址、topic 与 group-id；重复的订阅名、group 与 topic 组合会被拒绝。

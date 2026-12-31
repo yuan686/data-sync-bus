@@ -67,6 +67,8 @@ public class DataSyncNotificationProperties {
         private boolean enabled = true;
         /** 并发发送线程数，1~64。默认 1。 */
         private int threads = 1;
+        /** 单轮批量领取的通知意图上限；一轮内共享一次反连接查询，逐条 CAS 抢占。默认 16。 */
+        private int batchSize = 16;
         /** 空闲轮询间隔。默认 1 秒。 */
         private Duration pollInterval = Duration.ofSeconds(1);
         /** 发送租约，必须大于渠道调用超时。默认 2 分钟。 */

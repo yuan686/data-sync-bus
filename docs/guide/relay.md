@@ -299,7 +299,7 @@ LIMIT #{limit}
 | `INFLIGHT` → `SENT` | `markSent` | `status=1, is_deleted=1, sent_time=NOW(3)`，清 token/lease |
 | `INFLIGHT` → `RETRY` | 可重试失败且未超预算 | `status=5, attempts+1, next_attempt_at=NOW(3)+退避`，清 token/lease |
 | `INFLIGHT` → `DEAD` | fatal 或 `attempts > maxAttempts` | `status=3, is_deleted=1`，同事务写 `bus_dead_letter` 并保留原 `event_id` |
-| `INFLIGHT` → `PENDING` | `sweepExpiredLeases` 每 5 秒扫描 | `lease_until < NOW(3)` 时清 token/lease；**不重置 `attempts`** |
+| `INFLIGHT` → `PENDING` | `sweepExpiredLeases` 每 5 秒扫描 | `lease_until < NOW(3)` 时清 token/lease；**不重置 `attempts`**；每轮 `LIMIT 500` 有界回收，积压时分轮收敛，避免大表单条 UPDATE 长时间持锁 |
 
 退避由 `BackoffPolicy.delayMs(attempts)` 计算：`min(baseBackoffMs * 2^(attempts-1), maxBackoffMs)` 叠加 `jitterRatio` 抖动，默认基数 1000ms、上限 30000ms、抖动 0.2；`bus.publisher.max-attempts` 默认 10，只有可重试失败才递增 `attempts`，fatal 直接进死信不递增。
 

@@ -66,10 +66,10 @@ class RelayStateServiceTest {
     }
 
     @Test
-    void sweepRecyclesExpiredLeases() {
-        when(store.sweepExpiredLeases("house")).thenReturn(2);
+    void sweepRecyclesExpiredLeasesWithBoundedLimit() {
+        when(store.sweepExpiredLeases("house", 500)).thenReturn(2);
         assertEquals(2, service.sweepExpiredLeases("house"));
-        verify(store).sweepExpiredLeases("house");
+        verify(store).sweepExpiredLeases("house", 500);
     }
 
     @Test

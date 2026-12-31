@@ -70,6 +70,9 @@
 | 订阅 | 注册 `NotificationHandler<P>` Bean，内含 `NotificationSubscription.of(name, domain)` | 订阅名稳定且唯一；只有存在处理器时通知模块才启动 |
 | 动作登记 | 处理器内调用 `actions.enqueue(new NotificationAction(...))` | 仅登记，不发送；同一事件内 key 唯一 |
 | 渠道适配器 | 实现 `NotificationSender` Bean | 按渠道语义返回 `DeliveryResult` 四类结果 |
+| 渠道适配器（无 Spring） | SPI 注册 `META-INF/services/com.datasync.notification.delivery.NotificationSender` | 渠道名重复时 Spring Bean 优先；SPI 实现需自带配置 |
+| 事件拦截 | 实现 `NotificationEventInterceptor` Bean（按 `@Order` 排序） | 本地事务内、收件箱领取后、处理器前执行；不调用 `chain.proceed()` 即拦截该事件（不重放） |
+| 渠道指标 | 自动包裹 `MonitoringNotificationSender` 装饰器 | 有 `MeterRegistry` 时生效，输出 `data-sync.notification.send{channel,result}` 计数与耗时 |
 | 人工处置 | 注入 `NotificationRuntime.notifications()` 提供的 `NotificationService` | 挂到自己的鉴权与审计接口后暴露 `status/resolve/cancel` |
 | 消费恢复 | 注入 `NotificationRuntime` 调用 `resumeConsumer(name)` / `consumerStatuses()` | 与镜像同步的 `DataSyncConsumers` 相互独立 |
 | 订阅级配置 | `data-sync.notification.subscriptions.<name>.*` | 覆盖 topic、group、起点、回填开关、启停 |

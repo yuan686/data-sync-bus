@@ -168,6 +168,23 @@ class NotificationIntentDispatcherTest {
     }
 
     @Test
+    void loweringBudgetConvergesMoreExhaustedRowsThanOneBatch() {
+        for (int i = 1; i <= 150; i++) {
+            insert("i-b-" + i, "sms", null, 5);
+        }
+        jdbc.update("UPDATE bus_notification_intent SET status='RETRY_WAIT'");
+        ScriptedSender sms = new ScriptedSender("sms", false, DeliveryResult.delivered("unused"));
+
+        assertThat(dispatcher(sms).dispatchOnce()).isFalse();
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM bus_notification_intent WHERE status = 'RETRY_WAIT'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM bus_notification_intent WHERE status = 'FAILED'", Integer.class)).isEqualTo(150);
+        assertThat(sms.tasks).isEmpty();
+    }
+
+    @Test
     void senderChannelLengthMustMatchStoredActionChannel() {
         NotificationSender tooLong = new ScriptedSender("x".repeat(65), false,
                 DeliveryResult.delivered("unused"));

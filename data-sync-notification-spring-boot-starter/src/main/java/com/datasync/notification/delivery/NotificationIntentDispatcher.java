@@ -61,9 +61,10 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
     }
 
     /**
-     * 执行一次清理、领取和发送。没有到期任务时返回 {@code false}；主要供测试及受控调度使用。
+     * 执行一次清理、批量领取和逐条发送。没有到期任务时返回 {@code false}；
+     * 主要供测试及受控调度使用。
      *
-     * @return 本次是否领取了一条通知意图
+     * @return 本次是否领取到了通知意图
      */
     public boolean dispatchOnce() {
         if (!exhaustedSwept.get() && exhaustedSwept.compareAndSet(false, true)) {
@@ -75,14 +76,20 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
             }
         }
         store.recoverExpired(idempotentChannels, config.getMaxAttempts());
-        NotificationIntentStore.Claim claim = store.claim(config.getMaxAttempts(), config.getLease());
-        if (claim == null) {
-            return false;
+        List<NotificationIntentStore.Claim> claims = store.claimBatch(config.getMaxAttempts(),
+                config.getLease(), config.getBatchSize());
+        for (NotificationIntentStore.Claim claim : claims) {
+            dispatch(claim);
         }
+        return !claims.isEmpty();
+    }
+
+    /** 发送单个已领取的通知意图，按渠道结果分类推进状态；渠道结果不影响其余意图。 */
+    private void dispatch(NotificationIntentStore.Claim claim) {
         NotificationSender sender = senders.get(claim.channel());
         if (sender == null) {
             warnIfLost(claim, store.failed(claim, "未注册渠道适配器：" + claim.channel()));
-            return true;
+            return;
         }
         NotificationTask task = new NotificationTask(claim.intentId(), claim.channel(), claim.orderingKey(),
                 claim.payloadJson(), claim.attempts());
@@ -109,7 +116,6 @@ public final class NotificationIntentDispatcher implements SmartLifecycle {
                 }
             }
         }
-        return true;
     }
 
     private void retryOrFail(NotificationIntentStore.Claim claim, String reason) {

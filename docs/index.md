@@ -76,6 +76,6 @@ features:
 | `data-sync-notification-spring-boot-starter` | 可选可靠通知：事务 Inbox、通知意图、渠道 SPI 与发送执行器 |
 | `data-sync-example` | 可独立运行的生产端与消费端示例（不发布到 Maven Central） |
 
-生产端与消费端互不依赖；通知模块只依赖消费端内核。所有 Starter 当前版本为 `1.0.6`，基于 JDK 21、Spring Boot 3.5.x、MySQL 8 与 Kafka；Redis 仅在生产端开启 Relay 时必需。
+生产端与消费端互不依赖；通知模块只依赖消费端内核。所有 Starter 当前版本为 `1.0.7`，基于 JDK 21、Spring Boot 3.5.x、MySQL 8 与 Kafka；Redis 仅在生产端开启 Relay 时必需。
 
 [查看完整运行要求与版本坐标](/guide/overview#技术栈与运行要求) · [Apache License 2.0](https://github.com/yuan686/data-sync-bus/blob/master/LICENSE)

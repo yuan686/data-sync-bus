@@ -50,7 +50,7 @@
 - `latestSnapshot`：只保留非 DELETE 变更中的最大版本；
 - 若 `latest` 是 DELETE 且删除前快照的版本 `>=` DELETE 版本，则丢弃该快照；否则保留。
 
-随后 `JdbcChangeWriter` 先批量执行所有 `upserts`（含删除前快照），再批量执行 `deletes`，包在同一个事务中。因此同批 `CREATE(v1) + DELETE(v2)` 的最终结果是业务列保留创建值、`is_deleted = 1`、`aggregate_version = 2`。
+随后 `JdbcChangeWriter` 将折叠结果按主键升序排序，先批量执行所有 `upserts`（含删除前快照），再批量执行 `deletes`，包在同一个事务中。按主键升序写入使并行消费实例（如 Rebalance 期间的双活）对同批主键的加锁顺序一致，降低死锁概率。因此同批 `CREATE(v1) + DELETE(v2)` 的最终结果是业务列保留创建值、`is_deleted = 1`、`aggregate_version = 2`。
 
 ### 条件 UPSERT 的真实规则
 

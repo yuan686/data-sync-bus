@@ -71,13 +71,13 @@ Inbox 解决了「业务处理不重复」，但外部渠道（短信、邮件�
 | 迁移 | 触发条件 |
 |---|---|
 | → `PENDING` | Inbox 事务内 `enqueue` 登记动作 |
-| `PENDING` / `RETRY_WAIT` → `SENDING` | `claim` 选中 `next_attempt_time <= NOW(3) AND attempts < maxAttempts` 且排序键无阻塞；`attempts+1`、新 `claim_token`、`lease_until = NOW(3) + dispatch.lease`（默认 2 分钟） |
+| `PENDING` / `RETRY_WAIT` → `SENDING` | `claimBatch` 每轮用一条反连接查询选中至多 `dispatch.batch-size`（默认 16）条 `next_attempt_time <= NOW(3) AND attempts < maxAttempts` 且排序键无阻塞的队头，再逐条按 `status + attempts` CAS 抢占（`attempts+1`、新 `claim_token`、`lease_until = NOW(3) + dispatch.lease`，默认 2 分钟）；抢占失败说明已被并发实例领取，直接跳过 |
 | `SENDING` → `SENT` | `Delivered`；条件 `status='SENDING' AND claim_token=?`，记录 receipt、清 token/lease |
 | `SENDING` → `RETRY_WAIT` | `RetryableFailure` 且未超预算；或幂等渠道 `Unknown` 且未超预算；计算 `next_attempt_time` |
 | `SENDING` → `FAILED` | `PermanentFailure`；`RetryableFailure` 已超预算；渠道未注册 |
 | `SENDING` → `UNKNOWN` | 非幂等渠道 `Unknown`；幂等渠道 `Unknown` 已超预算；适配器抛异常或返回 null |
 | `SENDING` → `RETRY_WAIT` / `UNKNOWN`（回收） | `recoverExpired` 每轮扫描 `lease_until < NOW(3)` 的 `SENDING` 行（每轮最多 100）；幂等且有预算回 `RETRY_WAIT`，否则 `UNKNOWN`，**不调用渠道** |
-| `RETRY_WAIT` → `UNKNOWN` / `FAILED`（收敛） | 调低 `dispatch.max-attempts` 后 `expireExhausted` 收敛历史 `RETRY_WAIT`；幂等渠道→`UNKNOWN`，其余→`FAILED` |
+| `RETRY_WAIT` → `UNKNOWN` / `FAILED`（收敛） | 调低 `dispatch.max-attempts` 后 `expireExhausted` 收敛历史 `RETRY_WAIT`；幂等渠道→`UNKNOWN`，其余→`FAILED`。每轮 `ORDER BY id LIMIT 100` 有界更新并循环至收敛完成，避免大表单条 UPDATE 长时间持锁 |
 | `FAILED` / `UNKNOWN` → `RESOLVED` | 人工 `NotificationService.resolve(intentId)` |
 | `PENDING` / `RETRY_WAIT` / `FAILED` → `CANCELLED` | 人工 `NotificationService.cancel(intentId)` |
 
@@ -87,7 +87,7 @@ Inbox 解决了「业务处理不重复」，但外部渠道（短信、邮件�
 
 ## 6. 排序键与顺序边界
 
-`NotificationAction.orderingKey` 用于串行化同一业务对象（如同一订单号）的通知。`claim` SQL 的自连接条件为：同 `(subscriber, channel, ordering_key)` 且 `p.id < i.id` 的前序行若 `p.status NOT IN ('SENT', 'CANCELLED', 'RESOLVED') AND p.is_deleted = 0`，则阻塞后序行领取。
+`NotificationAction.orderingKey` 用于串行化同一业务对象（如同一订单号）的通知。`claimBatch` SQL 的反连接条件为：同 `(subscriber, channel, ordering_key)` 且 `p.id < i.id` 的前序行若 `p.status NOT IN ('SENT', 'CANCELLED', 'RESOLVED') AND p.is_deleted = 0`，则阻塞后序行领取。
 
 这意味着：
 
@@ -121,11 +121,13 @@ Java 路径相对 `data-sync-notification-spring-boot-starter/src/main/java/com/
 
 | 源码 | 职责 |
 |---|---|
-| `inbox/NotificationEventProcessor.java`、`inbox/NotificationInboxStore.java` | 逐事件事务接受、Inbox 唯一键去重、Intent 批量登记 |
+| `inbox/NotificationEventProcessor.java`、`inbox/NotificationInboxStore.java` | 逐事件事务接受（拦截器责任链可选）、Inbox 唯一键去重、Intent 批量登记 |
 | `inbox/NotificationConsumerFactory.java`、`inbox/NotificationConsumers.java` | 订阅索引与冲突校验、入站 Worker 装配与恢复 |
-| `delivery/NotificationIntentDispatcher.java` | 外发线程循环、结果分类、退避、租约回收触发 |
-| `delivery/NotificationIntentStore.java`、`delivery/NotificationIntentStatus.java` | 8 状态迁移 SQL、乐观领取与 token 围栏 |
-| `delivery/NotificationSender.java`、`DeliveryResult.java`、`NotificationTask.java` | 渠道 SPI 与四类发送结果 |
+| `delivery/NotificationIntentDispatcher.java` | 外发线程循环、批量领取、结果分类、退避、租约回收触发 |
+| `delivery/NotificationIntentStore.java`、`delivery/NotificationIntentStatus.java` | 8 状态迁移 SQL、批量乐观领取与 token 围栏 |
+| `delivery/NotificationSender.java`、`DeliveryResult.java`、`NotificationTask.java` | 渠道适配器接口（支持 Spring Bean 与 Java SPI 两种注册）与四类发送结果 |
+| `delivery/MonitoringNotificationSender.java`、`NotificationSenderLoader.java` | 指标装饰器（Micrometer 计数与耗时）、SPI 发现 |
+| `handler/NotificationEventInterceptor.java`、`NotificationEventChain.java` | 事件责任链扩展点：领取后、处理器前过滤/审计 |
 | `runtime/NotificationRuntime.java`、`NotificationService.java` | 统一生命周期、状态查询与人工处置 |
 | `META-INF/data-sync-notification/*.sql` | Inbox / Intent 建表与全部 SQL |
 

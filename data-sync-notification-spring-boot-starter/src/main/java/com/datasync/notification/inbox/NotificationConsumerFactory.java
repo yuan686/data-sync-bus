@@ -14,6 +14,7 @@ import com.datasync.consumer.runtime.ConsumerFactory;
 import com.datasync.consumer.runtime.ConsumerProperties;
 import com.datasync.consumer.runtime.ConsumerWorker;
 import com.datasync.notification.config.DataSyncNotificationProperties;
+import com.datasync.notification.handler.NotificationEventInterceptor;
 import com.datasync.notification.handler.NotificationHandler;
 import com.datasync.notification.handler.NotificationSubscription;
 
@@ -41,10 +42,17 @@ public final class NotificationConsumerFactory {
      * @param applicationName 应用名称
      * @param registry 注册表或指标注册表
      */
+    /**
+     * 按配置创建通知消费端入口并校验通知处理器定义
+     * @param properties 配置属性
+     * @param applicationName 应用名称
+     * @param registry 注册表或指标注册表
+     * @param interceptors 事件拦截器责任链，按给定顺序执行；可为空列表
+     */
     public static NotificationConsumers create(DataSyncNotificationProperties properties, String applicationName,
                                             DataSyncConsumerProperties consumerProperties, NotificationInboxStore store,
                                             List<? extends NotificationHandler<?>> handlers, boolean externalEnabled,
-                                            MeterRegistry registry) {
+                                            MeterRegistry registry, List<NotificationEventInterceptor> interceptors) {
         Map<String, NotificationHandler<?>> indexed = index(handlers);
         Set<String> configured = new HashSet<>(properties.getSubscriptions().keySet());
         configured.removeAll(indexed.keySet());
@@ -60,7 +68,7 @@ public final class NotificationConsumerFactory {
                 continue;
             }
             workers.add(worker(raw, config, properties, applicationName, consumerProperties, store,
-                    externalEnabled, registry, groupOwners));
+                    externalEnabled, registry, groupOwners, interceptors));
         }
         return new NotificationConsumers(workers);
     }
@@ -80,7 +88,8 @@ public final class NotificationConsumerFactory {
             NotificationHandler<P> raw, DataSyncNotificationProperties.Subscription config,
             DataSyncNotificationProperties properties, String applicationName,
             DataSyncConsumerProperties consumerProperties, NotificationInboxStore store,
-            boolean externalEnabled, MeterRegistry registry, Map<String, String> groupOwners) {
+            boolean externalEnabled, MeterRegistry registry, Map<String, String> groupOwners,
+            List<NotificationEventInterceptor> interceptors) {
         NotificationSubscription<P> subscription = raw.subscription();
         DomainKey<P> domain = subscription.domain();
         ConsumerProperties consumer = new ConsumerProperties();
@@ -112,7 +121,7 @@ public final class NotificationConsumerFactory {
         boolean includeBackfill = config.getIncludeBackfill() == null
                 ? properties.isIncludeBackfill() : config.getIncludeBackfill();
         NotificationEventProcessor<P> processor = new NotificationEventProcessor<>(store, raw, includeBackfill,
-                externalEnabled);
+                externalEnabled, interceptors);
         Class<P> type = domain.payloadType();
         SyncStatus status = new SyncStatus();
         SyncMetrics metrics = registry == null ? SyncMetrics.NOOP

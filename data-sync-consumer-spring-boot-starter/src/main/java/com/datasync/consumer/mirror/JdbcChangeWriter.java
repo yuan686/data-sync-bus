@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,13 +82,16 @@ public class JdbcChangeWriter<P, C extends Change<P>> implements ChangeWriter<C>
         if (changes.isEmpty()) {
             return;
         }
+        List<BatchLatest.Kept<C>> kept = BatchLatest.collapse(changes);
+        // 按主键升序执行批量 UPSERT：并行消费实例（如再均衡期间的双活）对同一批主键的加锁顺序一致，降低死锁概率。
+        kept.sort(Comparator.comparing(k -> k.latest().getId(), Comparator.nullsLast(Comparator.naturalOrder())));
         List<Object[]> upserts = new ArrayList<>();
         List<Object[]> deletes = new ArrayList<>();
-        for (BatchLatest.Kept<C> kept : BatchLatest.collapse(changes)) {
-            C change = kept.latest();
+        for (BatchLatest.Kept<C> entry : kept) {
+            C change = entry.latest();
             if (change.isRemoved()) {
-                if (kept.snapshotBeforeDelete() != null) {
-                    upserts.add(args(kept.snapshotBeforeDelete()));
+                if (entry.snapshotBeforeDelete() != null) {
+                    upserts.add(args(entry.snapshotBeforeDelete()));
                 }
                 deletes.add(new Object[]{change.getId(), change.getTenantId(), occurredAt(change),
                         change.getAggregateVersion()});
