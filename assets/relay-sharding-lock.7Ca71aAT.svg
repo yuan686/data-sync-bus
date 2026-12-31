@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 14px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Consolas,monospace; font-size: 12px; fill: #334155; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1120" height="620" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">Relay 分片与 Redisson 锁协作（shard = floorMod(aggregateId, shardCount)，默认 8 分片）</text>
+
+<!-- 实例 A -->
+<rect x="30" y="84" width="330" height="190" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M40,84 H350 Q360,84 360,94 V114 H30 V94 Q30,84 40,84 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(44,90)">
+  <rect x="3" y="3" width="14" height="14" rx="2"/>
+  <line x1="3" y1="8" x2="17" y2="8"/>
+  <circle cx="6.5" cy="5.5" r="0.8" fill="#ffffff" stroke="none"/>
+  <circle cx="6.5" cy="12.5" r="0.8" fill="#ffffff" stroke="none"/>
+</g>
+<text x="72" y="105" class="th" text-anchor="start">生产实例 A</text>
+<text x="52" y="140" class="t" text-anchor="start">分片线程 0、3、6</text>
+<text x="52" y="166" class="mono" text-anchor="start">bus:relay:{domain}:0 ✓</text>
+<text x="52" y="190" class="mono" text-anchor="start">bus:relay:{domain}:3 ✓</text>
+<text x="52" y="214" class="mono" text-anchor="start">bus:relay:{domain}:6 ✓</text>
+<text x="52" y="248" class="ts" text-anchor="start">tryLock(0, -1) → Watchdog 自动续期</text>
+
+<!-- 实例 B -->
+<rect x="395" y="84" width="330" height="190" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M405,84 H715 Q725,84 725,94 V114 H395 V94 Q395,84 405,84 Z" fill="#0d9488"/>
+<g class="ic" transform="translate(409,90)">
+  <rect x="3" y="3" width="14" height="14" rx="2"/>
+  <line x1="3" y1="8" x2="17" y2="8"/>
+  <circle cx="6.5" cy="5.5" r="0.8" fill="#ffffff" stroke="none"/>
+  <circle cx="6.5" cy="12.5" r="0.8" fill="#ffffff" stroke="none"/>
+</g>
+<text x="437" y="105" class="th" text-anchor="start">生产实例 B</text>
+<text x="417" y="140" class="t" text-anchor="start">分片线程 1、4、7</text>
+<text x="417" y="166" class="mono" text-anchor="start">bus:relay:{domain}:1 ✓</text>
+<text x="417" y="190" class="mono" text-anchor="start">bus:relay:{domain}:4 ✓</text>
+<text x="417" y="214" class="mono" text-anchor="start">bus:relay:{domain}:7 ✓</text>
+<text x="417" y="248" class="ts" text-anchor="start">未抢到分片进入 idleWait(scanIntervalMs)</text>
+
+<!-- 实例 C -->
+<rect x="760" y="84" width="330" height="190" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M770,84 H1080 Q1090,84 1090,94 V114 H760 V94 Q760,84 770,84 Z" fill="#475569"/>
+<g class="ic" transform="translate(774,90)">
+  <rect x="3" y="3" width="14" height="14" rx="2"/>
+  <line x1="3" y1="8" x2="17" y2="8"/>
+  <circle cx="6.5" cy="5.5" r="0.8" fill="#ffffff" stroke="none"/>
+  <circle cx="6.5" cy="12.5" r="0.8" fill="#ffffff" stroke="none"/>
+</g>
+<text x="802" y="105" class="th" text-anchor="start">生产实例 C（待命 / 接管）</text>
+<text x="782" y="140" class="t" text-anchor="start">所有分片 tryLock 失败</text>
+<text x="782" y="168" class="ts" text-anchor="start">等待唤醒信号或周期扫描</text>
+<text x="782" y="196" class="ts" text-anchor="start">A 或 B 宕机后锁租期到期</text>
+<text x="782" y="224" class="ts" text-anchor="start">C 抢占空出的分片继续投递</text>
+
+<!-- 实例 → Redis -->
+<line x1="195" y1="274" x2="195" y2="308" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<line x1="560" y1="274" x2="560" y2="308" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<line x1="925" y1="274" x2="925" y2="308" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+
+<!-- Redis 层 -->
+<rect x="30" y="310" width="1060" height="76" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<g class="ic" transform="translate(52,324)" style="stroke:#2563eb">
+  <rect x="4" y="9" width="12" height="9" rx="1.5"/>
+  <path d="M6.5,9 V6.5 a3.5,3.5 0 0 1 7,0 V9"/>
+  <circle cx="10" cy="13.5" r="1" fill="#2563eb" stroke="none"/>
+</g>
+<text x="80" y="337" class="tb" text-anchor="start">Redis：Redisson 分片锁 + RTopic 唤醒广播（bus:outbox:{domain}）</text>
+<text x="52" y="366" class="t" text-anchor="start">锁仅决定「谁可以处理某个分片」；Watchdog 续期，持有者宕机后锁自动释放。自动创建的 RedissonClient 仅支持单机 Redis。</text>
+
+<!-- Redis → MySQL -->
+<line x1="560" y1="386" x2="560" y2="422" stroke="#d97706" stroke-width="1.8" marker-end="url(#ar-amber)"/>
+
+<!-- MySQL 层 -->
+<rect x="30" y="424" width="1060" height="104" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
+<text x="52" y="450" class="tb" text-anchor="start">MySQL：bus_outbox 按 shard 条件更新抢占（与分片锁是两层不同机制）</text>
+<text x="52" y="478" class="t" text-anchor="start">同一聚合的所有事件落入同一分片；领取 SQL 用 LEFT JOIN ... earlier.id IS NULL 保证同聚合版本队头有序。</text>
+<text x="52" y="504" class="t" text-anchor="start">行租约 lease_until + claim_token 保护已领取行：失去分片锁的旧持有者不能覆盖新持有者的状态。</text>
+
+<rect x="30" y="546" width="1060" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="571" class="ts" text-anchor="start">启动校验：DomainComponents.start() 检查未完成行的 shard 是否与当前 shard-count 一致，不一致则拒绝启动，禁止在途改分片数。</text>
+</svg>

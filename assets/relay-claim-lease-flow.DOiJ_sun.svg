@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 676" width="1120" height="676" role="img">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <marker id="ar-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <marker id="ar-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 14px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1120" height="676" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">Relay 一轮投递：领取 → 行租约 → 发送与续租 → token 围栏状态回写</text>
+
+<!-- ① 领取 -->
+<rect x="40" y="84" width="470" height="104" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,84 H500 Q510,84 510,94 V114 H40 V94 Q40,84 50,84 Z" fill="#2563eb"/>
+<text x="62" y="105" class="th" text-anchor="start">① 领取（RelayStateService.claim，单事务）</text>
+<text x="62" y="136" class="t" text-anchor="start">selectClaimable：反连接保证同聚合队头 + 三级优先级</text>
+<text x="62" y="162" class="ts" text-anchor="start">1=RETRY/回收 · 2=首次 CHANGE · 3=首次 REPUBLISH；next_attempt_at ≤ NOW(3)</text>
+
+<!-- ② 行租约 -->
+<rect x="40" y="228" width="470" height="104" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3"/>
+<path d="M50,228 H500 Q510,228 510,238 V258 H40 V238 Q40,228 50,228 Z" fill="#d97706"/>
+<text x="62" y="249" class="th" text-anchor="start">② 建立行租约（markInflight）</text>
+<text x="62" y="280" class="t" text-anchor="start">status = 4 (INFLIGHT)，写入 claim_token（32 位 UUID）与 lease_until</text>
+<text x="62" y="306" class="ts" text-anchor="start">lease_until = DATE_ADD(NOW(3), INTERVAL leaseMs * 1000 MICROSECOND)</text>
+
+<!-- ③ 续租 -->
+<rect x="610" y="228" width="470" height="104" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<path d="M620,228 H1070 Q1080,228 1080,238 V258 H610 V238 Q610,228 620,228 Z" fill="#0d9488"/>
+<text x="632" y="249" class="th" text-anchor="start">③ 续租（LeaseHold，单调时钟 System.nanoTime）</text>
+<text x="632" y="280" class="t" text-anchor="start">renewLease：WHERE status=4 AND claim_token=#{token}</text>
+<text x="632" y="306" class="ts" text-anchor="start">renew-interval-ms=500 · renew-stale-ms=2000 · lease-ms=45000</text>
+<text x="632" y="324" class="ts" text-anchor="start">数据库 NOW(3) 作为跨实例统一的租约裁判</text>
+
+<!-- ④ 发送 -->
+<rect x="40" y="372" width="470" height="104" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<path d="M50,372 H500 Q510,372 510,382 V402 H40 V382 Q40,372 50,372 Z" fill="#0d9488"/>
+<text x="62" y="393" class="th" text-anchor="start">④ 发送（MessageDispatcher，发送中持续续租）</text>
+<text x="62" y="424" class="t" text-anchor="start">ID 模式先回查快照 → 组装 v2 信封 → key=aggregateId 发送 Kafka</text>
+<text x="62" y="450" class="ts" text-anchor="start">send 前 / flush 前 / 每 200ms 轮询 Future 前均调用 hold.renewIfDue()</text>
+
+<!-- ⑤ 回写前检查 -->
+<rect x="610" y="372" width="470" height="104" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<path d="M620,372 H1070 Q1080,372 1080,382 V402 H610 V382 Q610,372 620,372 Z" fill="#2563eb"/>
+<text x="632" y="393" class="th" text-anchor="start">⑤ 回写前检查（hold.stillHeld()）</text>
+<text x="632" y="424" class="t" text-anchor="start">距上次成功续租未超 renew-stale-ms 才允许回写；否则本轮不回写</text>
+<text x="632" y="450" class="ts" text-anchor="start">失租意味着其它实例可能已回收并重新领取该批行</text>
+
+<!-- ⑥ 成功回写 -->
+<rect x="40" y="516" width="470" height="92" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
+<text x="62" y="542" class="tb" text-anchor="start">⑥ 按 claim_token 围栏回写状态</text>
+<text x="62" y="568" class="t" text-anchor="start">成功 → markSent (SENT, is_deleted=1)</text>
+<text x="62" y="590" class="t" text-anchor="start">可重试 → markRetry (RETRY, attempts+1)</text>
+
+<!-- ⑦ 失去租约 -->
+<rect x="610" y="516" width="470" height="92" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3"/>
+<text x="632" y="542" class="tb" text-anchor="start">跳过回写，等待租约过期回收</text>
+<text x="632" y="568" class="t" text-anchor="start">输出「发送结束时已失去租约，本轮不回写」告警</text>
+<text x="632" y="590" class="t" text-anchor="start">Kafka 可能已收到消息 → 至少一次，消费端必须幂等</text>
+
+<!-- 流程箭头 -->
+<line x1="275" y1="188" x2="275" y2="224" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<line x1="510" y1="280" x2="606" y2="280" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<text x="558" y="270" class="ts" text-anchor="middle">持租发送</text>
+<line x1="275" y1="332" x2="275" y2="368" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<line x1="510" y1="424" x2="606" y2="424" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<text x="558" y="414" class="ts" text-anchor="middle">发送完成</text>
+<line x1="275" y1="476" x2="275" y2="512" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ar-green)"/>
+<text x="290" y="500" class="ts" text-anchor="start">仍持有租约</text>
+<line x1="845" y1="476" x2="845" y2="512" stroke="#dc2626" stroke-width="1.8" marker-end="url(#ar-red)"/>
+<text x="860" y="500" class="ts" text-anchor="start">已失去租约</text>
+
+<rect x="40" y="620" width="1040" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="58" y="645" class="ts" text-anchor="start">启动校验：lease-ms ≥ delivery.timeout.ms + 5000；renew-interval-ms &lt; renew-stale-ms &lt; lease-ms。fatal / 超限 → markDead（+ bus_dead_letter）。</text>
+</svg>

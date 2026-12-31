@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 700" width="1120" height="700" role="img">
+<defs>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d9488"/></marker>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 13px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .chip { font-size: 14px; font-weight: 600; fill: #1d4ed8; }
+    .ic { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1120" height="700" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">入站链路：Kafka 事件 → 单事件事务接受（业务写入与受理一致）</text>
+
+<!-- 入站链 -->
+<rect x="40" y="84" width="220" height="44" rx="22" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2"/>
+<text x="150" y="111" class="chip" text-anchor="middle">Kafka bus.v1.{domain}</text>
+<line x1="260" y1="106" x2="290" y2="106" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+<rect x="294" y="84" width="216" height="44" rx="22" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2"/>
+<text x="402" y="111" class="chip" text-anchor="middle">通知消费线程（独立订阅组）</text>
+<line x1="510" y1="106" x2="540" y2="106" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+
+<rect x="544" y="76" width="536" height="124" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M554,76 H1070 Q1080,76 1080,86 V106 H544 V86 Q544,76 554,76 Z" fill="#2563eb"/>
+<g class="ic" transform="translate(558,81)">
+  <rect x="3" y="2.5" width="14" height="15" rx="1.5"/>
+  <line x1="6.5" y1="7" x2="13.5" y2="7"/>
+  <line x1="6.5" y1="10.5" x2="13.5" y2="10.5"/>
+  <line x1="6.5" y1="14" x2="10.5" y2="14"/>
+</g>
+<text x="588" y="97" class="th" text-anchor="start">NotificationEventProcessor（每个事件单独事务）</text>
+<text x="560" y="126" class="t" text-anchor="start">1. INSERT bus_notification_inbox(subscriber, domain, event_id)</text>
+<text x="560" y="144" class="t" text-anchor="start">　 唯一键冲突 → 已接受，直接跳过（不调用处理器）</text>
+<text x="560" y="162" class="t" text-anchor="start">2. 默认登记跳过 source=REPUBLISH / op=SNAPSHOT 回填事件</text>
+<text x="560" y="180" class="t" text-anchor="start">3. 调用 NotificationHandler.handle(change, actions)</text>
+
+<!-- 处理器 → 事务内业务写入 -->
+<path d="M700,200 V222 H290 V246" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+
+<rect x="40" y="250" width="520" height="112" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,250 H550 Q560,250 560,260 V280 H40 V260 Q40,250 50,250 Z" fill="#0d9488"/>
+<text x="64" y="271" class="th" text-anchor="start">事务内可做的业务写入</text>
+<text x="60" y="302" class="t" text-anchor="start">写站内通知表 / 业务表（须与通知模块同一 DataSource）</text>
+<text x="60" y="322" class="t" text-anchor="start">actions.enqueue(NotificationAction) → 收集待发送动作</text>
+<text x="60" y="342" class="t" text-anchor="start">返回稳定 intentId；事务回滚则意图不存在</text>
+
+<line x1="564" y1="306" x2="576" y2="306" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ar-blue)"/>
+
+<rect x="580" y="250" width="500" height="112" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M590,250 H1070 Q1080,250 1080,260 V280 H580 V260 Q580,250 590,250 Z" fill="#d97706"/>
+<text x="604" y="271" class="th" text-anchor="start">事务提交与位点推进</text>
+<text x="600" y="302" class="t" text-anchor="start">提交成功：批量 INSERT bus_notification_intent（PENDING）</text>
+<text x="600" y="322" class="t" text-anchor="start">随后 commitSync 推进 Kafka 位点</text>
+<text x="600" y="342" class="t" text-anchor="start">事务失败：业务写入、收件箱、意图全部回滚 → 退避重试</text>
+<text x="600" y="358" class="ts" text-anchor="start">重试耗尽暂停订阅 → NotificationRuntime.resumeConsumer(name)</text>
+
+<line x1="830" y1="362" x2="830" y2="376" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+<text x="846" y="374" class="ts" text-anchor="start">已提交意图（PENDING）</text>
+
+<!-- 外发链路 -->
+<rect x="20" y="380" width="1080" height="36" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+<text x="40" y="404" class="tb" text-anchor="start">外发链路：通知意图表驱动执行器（与业务事务、Kafka 分区解耦）</text>
+
+<rect x="40" y="430" width="330" height="118" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M50,430 H360 Q370,430 370,440 V460 H40 V440 Q40,430 50,430 Z" fill="#0d9488"/>
+<text x="64" y="451" class="th" text-anchor="start">① 领取（NotificationIntentStore）</text>
+<text x="60" y="482" class="t" text-anchor="start">先 recoverExpired 回收过期租约</text>
+<text x="60" y="502" class="t" text-anchor="start">LIMIT 1 + 条件更新抢占</text>
+<text x="60" y="522" class="t" text-anchor="start">同 orderingKey 前序未完成时阻塞</text>
+<text x="60" y="540" class="ts" text-anchor="start">置 SENDING + claim_token + lease</text>
+
+<line x1="374" y1="489" x2="390" y2="489" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+
+<rect x="394" y="430" width="330" height="118" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M404,430 H714 Q724,430 724,440 V460 H394 V440 Q394,430 404,430 Z" fill="#2563eb"/>
+<text x="418" y="451" class="th" text-anchor="start">② 发送（NotificationSender）</text>
+<text x="414" y="482" class="t" text-anchor="start">按 channel() 路由到渠道适配器</text>
+<text x="414" y="502" class="t" text-anchor="start">task.intentId() 作为渠道幂等键</text>
+<text x="414" y="522" class="t" text-anchor="start">不要抛含义不明异常；返回</text>
+<text x="414" y="540" class="ts" text-anchor="start">DeliveryResult 四类明确结果</text>
+
+<line x1="728" y1="489" x2="744" y2="489" stroke="#0d9488" stroke-width="1.8" marker-end="url(#ar-teal)"/>
+
+<rect x="748" y="430" width="332" height="118" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+<path d="M758,430 H1070 Q1080,430 1080,440 V460 H748 V440 Q748,430 758,430 Z" fill="#d97706"/>
+<text x="772" y="451" class="th" text-anchor="start">③ 结果分类与人工处置</text>
+<text x="768" y="482" class="t" text-anchor="start">delivered → SENT；retryable → RETRY_WAIT</text>
+<text x="768" y="502" class="t" text-anchor="start">permanent → FAILED；unknown → UNKNOWN</text>
+<text x="768" y="522" class="t" text-anchor="start">幂等渠道结果不明可重试至上限</text>
+<text x="768" y="540" class="ts" text-anchor="start">NotificationService：status/resolve/cancel</text>
+
+<!-- 意图状态机摘要 -->
+<rect x="40" y="572" width="1040" height="112" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="58" y="598" class="tb" text-anchor="start">意图状态机</text>
+<text x="58" y="624" class="ts" text-anchor="start">PENDING → SENDING → SENT（终态）｜ SENDING → RETRY_WAIT → SENDING（退避重试）｜ SENDING → FAILED / UNKNOWN</text>
+<text x="58" y="646" class="ts" text-anchor="start">人工处置：FAILED / UNKNOWN → RESOLVED；PENDING / RETRY_WAIT / FAILED → CANCELLED；同 orderingKey 后序被前序阻塞直至释放</text>
+</svg>

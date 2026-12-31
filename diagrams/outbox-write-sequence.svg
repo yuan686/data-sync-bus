@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" role="img">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="ar-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <style>
+    text { font-family: 'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; }
+    .t { font-size: 14px; fill: #0f172a; }
+    .ts { font-size: 12px; fill: #64748b; }
+    .tb { font-size: 15px; font-weight: 600; }
+    .th { font-size: 14px; font-weight: 700; fill: #fff; }
+    .step { font-size: 13px; font-weight: 700; }
+  </style>
+</defs>
+<rect x="0" y="0" width="1120" height="640" fill="#ffffff"/>
+
+<rect x="20" y="16" width="1080" height="44" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+<text x="40" y="44" class="tb" text-anchor="start">Outbox 写入事务时序：业务表、版本行与 Outbox 同库同事务</text>
+
+<!-- 参与者 -->
+<rect x="40" y="80" width="180" height="46" rx="8" fill="#2563eb"/>
+<text x="130" y="109" class="th" text-anchor="middle">业务线程 / 事务</text>
+<rect x="270" y="80" width="180" height="46" rx="8" fill="#0d9488"/>
+<text x="360" y="109" class="th" text-anchor="middle">ChangeRecorder</text>
+<rect x="500" y="80" width="180" height="46" rx="8" fill="#2563eb"/>
+<text x="590" y="109" class="th" text-anchor="middle">OutboxWriter</text>
+<rect x="730" y="80" width="180" height="46" rx="8" fill="#d97706"/>
+<text x="820" y="109" class="th" text-anchor="middle">MySQL（同一事务）</text>
+<rect x="930" y="80" width="160" height="46" rx="8" fill="#475569"/>
+<text x="1010" y="109" class="th" text-anchor="middle">唤醒通道</text>
+
+<!-- 生命线 -->
+<line x1="130" y1="126" x2="130" y2="570" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<line x1="360" y1="126" x2="360" y2="570" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<line x1="590" y1="126" x2="590" y2="570" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<line x1="820" y1="126" x2="820" y2="570" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+<line x1="1010" y1="126" x2="1010" y2="570" stroke="#cbd5e1" stroke-dasharray="4,4"/>
+
+<!-- 事务边界（不含唤醒通道） -->
+<rect x="55" y="150" width="830" height="396" rx="8" fill="#eff6ff" fill-opacity="0.35" stroke="#93c5fd" stroke-dasharray="6,4"/>
+<text x="70" y="172" class="ts" text-anchor="start">本地数据库事务边界（任一步失败，业务表 + 版本行 + Outbox 一起回滚）</text>
+
+<!-- 消息 -->
+<line x1="130" y1="200" x2="356" y2="200" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+<text x="243" y="192" class="t" text-anchor="middle">publish / record(...)</text>
+
+<rect x="374" y="222" width="200" height="40" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.2"/>
+<text x="386" y="239" class="ts" text-anchor="start">事务缓冲：beforeCommit</text>
+<text x="386" y="255" class="ts" text-anchor="start">合并同 (domain, aggregateId)</text>
+
+<line x1="360" y1="286" x2="586" y2="286" stroke="#0d9488" stroke-width="1.7" marker-end="url(#ar)"/>
+<text x="473" y="278" class="t" text-anchor="middle">合并后提交写入</text>
+
+<line x1="590" y1="326" x2="816" y2="326" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar)"/>
+<text x="556" y="318" class="step" fill="#d97706" text-anchor="end">①</text>
+<text x="703" y="318" class="t" text-anchor="middle">ensureRows：按主键升序加锁，不递增</text>
+
+<line x1="590" y1="366" x2="816" y2="366" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar)"/>
+<text x="556" y="358" class="step" fill="#d97706" text-anchor="end">②</text>
+<text x="703" y="358" class="t" text-anchor="middle">PAYLOAD 读快照 + 大小校验</text>
+<text x="703" y="382" class="ts" text-anchor="middle">超限在递增版本前拒绝</text>
+
+<line x1="590" y1="416" x2="816" y2="416" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar)"/>
+<text x="556" y="408" class="step" fill="#d97706" text-anchor="end">③</text>
+<text x="703" y="408" class="t" text-anchor="middle">batchUpsert：version+1 并读回</text>
+
+<line x1="590" y1="456" x2="816" y2="456" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar)"/>
+<text x="556" y="448" class="step" fill="#d97706" text-anchor="end">④</text>
+<text x="703" y="448" class="t" text-anchor="middle">INSERT bus_outbox（雪花 eventId / shard）</text>
+<text x="703" y="472" class="ts" text-anchor="middle">ID 模式 payload_json={}、schema_version=3；DELETE 同样为 {}</text>
+
+<line x1="590" y1="512" x2="816" y2="512" stroke="#16a34a" stroke-width="1.7" marker-end="url(#ar-green)"/>
+<text x="556" y="504" class="step" fill="#16a34a" text-anchor="end">⑤</text>
+<text x="703" y="504" class="t" text-anchor="middle">COMMIT：业务表、版本行、Outbox 原子生效</text>
+
+<!-- afterCommit 唤醒 -->
+<line x1="820" y1="536" x2="820" y2="560" stroke="#16a34a" stroke-width="1.7"/>
+<line x1="820" y1="560" x2="1006" y2="560" stroke="#16a34a" stroke-width="1.7" marker-end="url(#ar-green)"/>
+<text x="915" y="552" class="ts" text-anchor="middle">afterCommit：WakeupSignal + Redis RTopic 广播</text>
+
+<rect x="30" y="588" width="1060" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+<text x="48" y="606" class="ts" text-anchor="start">失败路径：事务回滚不触发 afterCommit；唤醒失败仅告警，Relay 的 scan-interval-ms（默认 1000ms）周期扫描兜底。</text>
+<text x="48" y="622" class="ts" text-anchor="start">状态码说明见 Outbox 状态机专题；唤醒只影响时延，不影响正确性。</text>
+</svg>
